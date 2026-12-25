@@ -90,6 +90,13 @@ Use shared R15 architecture. Skin discoloration, distressed non-graphic fabric, 
 
 No client visual tier may change hitboxes, mandatory objects, visibility of threats/targets, routes, timing or rewards. Avoid maintaining two complete maps. If separate client-only cosmetic decoration is introduced, it must be non-colliding, non-queryable when appropriate, absent from server gameplay assumptions, and clean up on session end. Prefer a small shared set first; add differences only if profiling justifies. Physical device target stable 30 FPS Redmi Note 12 Pro 4G and suitable desktop 60 FPS; targets only. Initial active zombies 20–30 and humans 8–12 proposed caps from master, not required to be maxed in prototype. Keep shadows, textures, lights and instances measurable. Track instance count, active lights, emitters, textures/meshes and frame time on representative scenes. Never estimate mobile FPS from cloud code.
 
+### Implemented in P2-VISUAL-01 (unverified in Studio)
+`Config.visualQuality` has two tiers. **High:** all details, shadows, 48 nearest lamps, 24 animated NPCs. **Low:** no details under 0.5 cubic studs, no lamp shadows, 16 lamps, 14 animated NPCs. Touch-only devices start on Low; any other client drops to it after 6 s below about 28 FPS and stays there. Gameplay, collision and hits are identical.
+
+Lighting is in `default.project.json`: 18:42, cool ambient, light atmosphere, small bloom and color correction. Lamps are warm on streets and in the store, cool in the station. Two lamps cast shadows. Cyan appears nowhere in the map.
+
+**Level reached:** a coherent native-part scene, comparable with the reference in layout, density and light, not in surface detail. Textures, decals, wear and mesh-quality props still need approved assets.
+
 ## 10. Development stages and visual gates
 P0: establish neutral geometry fixture, shared palette/material naming and art documents, not a full scene. P1: compatible R15 and minimal targeting presentation; no detailed city. P2: fixed compact urban vertical slice with two or three recognizable R15 variants, representative weapon presentation and basic sound/animation when available; keep neutral fixture intact. No procedural city yet. P3: generation/connectivity contracts; reuse validated slice modules or placeholders. P4: expand approved coherent city assets, detailed lighting and interiors. P5–P7: mutant variants, laboratory, mission/UI and final feedback. P9: actual mobile/desktop profiling and tuning. Visual quality is a gate, not optional polish.
 

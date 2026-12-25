@@ -8,6 +8,10 @@ Authoritative complete specification: `LAST_HOST_Master_Handoff.md` v1.2, §§02
 - Mutation research needs multiple samples. Long-term research with per-run synchronization reset is the recommended design retained from master, not a newly finalized tuning decision. No starting mutant power or paid bypass.
 - Future Last Stand: relocate after bosses within same city, simultaneous defense sites, meaningful persistent consequences when shelter destroyed (unrescued inhabitants infected), solo secondary optional/less pressure. No early co-op/matchmaking implementation.
 - Polished non-photorealistic urban visual direction inspired by supplied video; standard R15 regular infected with varied skin/clothing, no custom zombie meshes; maintain compatible human rigs. Visual quality reviewed alongside gameplay.
+- **Hordes:** the game must contain substantial zombie populations and convincing swarming hordes (P2-VISUAL-01).
+- **Landmarks:** important gameplay buildings must be enterable, with several floors and a usable roof where suitable. Upper floors are not permanently safe.
+- **Characters:** human NPCs and regular infected are standard R15 rigs with customized appearances, not new character models.
+- **Visual quality** is a core requirement throughout development, not a final polish step.
 - Cloud implementation allowed through P2, task approval still required; no P3 until Studio test/fix/approval. No publishing/spending/live changes without authorization.
 
 ## Implemented provisionally (P1, untested in Studio)
@@ -37,8 +41,17 @@ Choices made in P2-AI-01, open to creator change (values in `Config.ai` and `Con
 - Hosts pass through each other. Walls and the low barrier block bites.
 - Corpses are removed after 20 s or beyond 10; a player's own body stays.
 
+Choices made in P2-VISUAL-01, open to creator change (values in `Config.urban`, `Config.population` and the map's markers):
+- The main build plays in a fixed city slice of 160 × 172 studs. 56 infected are there from the start, none within 40 studs of the player; cleared places stay cleared.
+- 8 survivors: the four of the arena encounter, plus one officer and one soldier on the station's upper levels and two civilians.
+- At most 40 infected have a rig and 24 of them think at the full rate. The others wait, unseen, until a player or gunfire is near.
+- At most 5 infected attack one target at the same moment; the rest crowd round it.
+- Survivors who cannot simply run away use known routes, including stairs.
+- Infected start hunting once the player's client has loaded, or 12 s after they take control.
+- Glass stops bodies and claws, but not shots, sight or possession.
+
 ## Proposed and pending
-See master for all values: 100 stud range, 6 s cooldown, 3 s emergency window (no limit per run yet), 15% AI outgoing/20% AI incoming damage, six human classes, four infected + boss, Runner/Brute compatibility, permanent research and session reset sync/energy, sample thresholds/RP, mission templates, difficulty/economy/failure values, eight draft SKUs, wave cadence/extraction/shelter penalty. Treat all as provisional; do not silently finalize or discard. See art specs for proposed palette, map dimensions, fictional urban setting, R15 variant colors and optional animations. P2 proposed fixed ~160×160 slice, police frontage, enterable convenience store, street/alley, 3 representative weapons, Walker-first and 5-minute encounter. Do not implement full infection/mutation/progression before scheduled phases. Preserve neutral fixture for diagnosis.
+See master for all values: 100 stud range, 6 s cooldown, 3 s emergency window (no limit per run yet), 15% AI outgoing/20% AI incoming damage, six human classes, four infected + boss, Runner/Brute compatibility, permanent research and session reset sync/energy, sample thresholds/RP, mission templates, difficulty/economy/failure values, eight draft SKUs, wave cadence/extraction/shelter penalty. Treat all as provisional; do not silently finalize or discard. See art specs for proposed palette, map dimensions, fictional urban setting, R15 variant colors and optional animations. Future city populations of about 150–250 infected with major hordes of 40–80 are design targets, not measured capacity. Still open for P2: the 5-minute encounter. Do not implement full infection/mutation/progression before scheduled phases. Preserve neutral fixture for diagnosis.
 
 ## Prototype success
 Player can recognize opportunity, switch into another existing body, shoot, use distraction, survive or fail and restart without state/camera/ownership errors. NPCs do not clear the encounter for passive player. Visuals are coherent and readable, no generic gray-box-only presentation at final P2 review. Engine and mobile limitations explicitly reported. Studio approval needed before full city investment.

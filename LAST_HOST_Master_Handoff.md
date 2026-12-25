@@ -4,7 +4,7 @@
 
 > Your body is disposable. Your consciousness isn't.
 
-**Status:** Pre-production; documentation updated only. No LAST HOST source, place, asset integration or engine test exists in this package. This is the current authoritative gameplay handoff; the exact v1.0 is preserved in `archive/`. Do not confuse this project with CLIMB CRIMES or WASH OR DIE.
+**Status:** P0–P2 prototype source exists through P2-VISUAL-01 (see `CURRENT_HANDOFF.md`); it has never run in Roblox Studio. This is the current authoritative gameplay handoff; the exact v1.0 is preserved in `archive/`. Do not confuse this project with CLIMB CRIMES or WASH OR DIE.
 
 **Latest decisions (25 December):** Claude Code Cloud on a phone is the primary initial development workflow; GitHub + Rojo is the proposed file-based toolchain. Cloud implementation may proceed through P0–P2 with explicit per-task approvals and deferred Studio testing; P3 is locked until engine testing, fixes and creator approval of the prototype. Combine coherent tasks, do not spend prompts merely to meet estimates. Visual quality is a core requirement, inspired by the supplied Seoul Outbreak city video, not photorealism. Use standard R15 rigs and differentiated skin/clothing textures for regular infected, no new custom zombie meshes/skeletons. Preserve R15-compatible humans and identifiable infection conversion. Develop a compact representative urban slice by P2 (proposed scope, not a full procedural city). See `ART_DIRECTION.md`, `MAP_DESIGN.md`, `CHARACTER_ART.md`, `UI_AUDIO_DIRECTION.md` and `CLAUDE.md`. Detailed art specifications are proposed implementation targets unless marked confirmed.
 
@@ -18,6 +18,14 @@
 | Initial release budget | Historical v1.0 estimate: 164–252 Codex prompts; 82–126 h execution; 104–165 h total; not a current Claude forecast |
 | Multiplayer budget | Historical v1.0 estimate: 116–190 prompts; 58–95 h execution; 87–143 h total; conditional |
 | Next action | P0-FOUNDATION-01 only in the confirmed private repository; see `prompts/P0-FOUNDATION-01.md` |
+
+**Confirmed creator requirements added with P2-VISUAL-01 (25 December 2026):**
+1. LAST HOST must contain substantial zombie populations and convincing swarming hordes.
+2. Important gameplay landmark buildings must be enterable, with multiple floors and rooftop access where suitable.
+3. Human NPCs and regular infected use standard R15 rigs with customized appearances rather than new custom character models.
+4. Visual quality is a core requirement throughout development.
+
+These replace earlier prototype limits on population and building access. Numbers, map dimensions, looks and device budgets stay provisional until tested.
 
 **v1.2 workflow addition:** thirteen project-level manual-invocation skills are bundled; use `SKILLS_GUIDE.md` for task routing and `EXTERNAL_SKILLS.md` for optional reviewed third-party candidates. Skills do not change gameplay, phase gates or permissions. No external installation or runtime verification has occurred.
 
@@ -331,8 +339,9 @@ Stylized semi-realistic tactical urban apocalypse with compact believable street
 |---|---|
 | Redmi Note 12 Pro 4G | Stable 30 FPS minimum target in representative combat |
 | Desktop | 60 FPS target on suitable hardware |
-| Active zombies | 20–30 initially |
-| Active human NPCs | 8–12 initially |
+| Infected in the P2 slice | 40–60 in total; 40 with rigs, 24 fully simulated (provisional) |
+| Infected in the P3/P4 city | about 150–250 in total, major hordes of 40–80 (design targets, not measured capacity) |
+| Active human NPCs | 8–12 initially; 8 survivors in the P2 slice |
 | Distant AI | Dormant or reduced-frequency simulation |
 | City | Instance streaming; simplified collisions; shared assets |
 | Pathfinding | Staggered/cached where appropriate; replan on obstruction |

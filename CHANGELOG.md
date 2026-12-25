@@ -1,4 +1,14 @@
 # Changelog
+## 2026-12-25 — P2-VISUAL-01 (`acd7369`)
+- The main build now plays in a fixed city slice: enterable police station with two floors and roof, convenience store, market passage, streets, alleys and blue-hour lighting.
+- 56 infected inhabit it from the start, with separate limits for rigs, full AI and waiting records. Cleared places stay cleared.
+- AI handles floors, stairs, glass and roof edges, and limits how many infected attack one target. Survivors flee along known routes.
+- Added 17 R15 looks, three multi-part weapons, a reusable kit of 43 models and two visual quality tiers.
+- The arena is unchanged in its own test place. A second test place adds stress presets of 8 to 100 infected to the city.
+- Infected no longer start hunting before the player's client has loaded.
+- Fixed: waiting for a route was treated as being stuck.
+- Simulated tests and builds pass; Studio checks pending.
+
 ## 2026-12-25 — P2-SURVIVAL-01 (`b9d6a0d`)
 - A host's death now opens one 3 s rescue window, judged by the server from where the host died and free of the possession cooldown.
 - Without a rescue the mission fails once, with survival time, possessions and infected defeated by the player.

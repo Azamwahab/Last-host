@@ -1,5 +1,5 @@
 # Deferred Roblox Studio verification queue
-S01–S12 and S16 are **STUDIO-PENDING** (source `b9d6a0d`, test place SHA-256 `70674666418b…`); S12 covers the arena only, not doors, shop or alley. S15 applies to the current controls and HUD. S13, S14, S17 and S18 are **NOT IMPLEMENTED / NOT RUN**. As relevant candidate becomes available, change to STUDIO-PENDING, then actual pass/fail/blocked with build/commit, environment, date, evidence and issue. This is a test plan, not evidence.
+S01–S17 are **STUDIO-PENDING** (source `acd7369`; arena test place SHA-256 `0c12a5b1c9e8…`, city test place `641712e11b2c…`). S18 is **NOT IMPLEMENTED**: no approved sound exists. As relevant candidate becomes available, change to STUDIO-PENDING, then actual pass/fail/blocked with build/commit, environment, date, evidence and issue. This is a test plan, not evidence.
 
 | ID | Phase | Ordinary Studio / device check | Required observation |
 |---|---|---|---|
@@ -107,7 +107,7 @@ Press M for the live encounter (4 AI survivors, 8 Walkers); M again restarts it.
 | A12 | Let a Walker attack across the low barrier and a wall | No damage through either |
 | A13 | Die and let the countdown run out | Mission failed; the arena keeps running behind the panel; your last body is removed after about 20 s; no errors |
 | A14 | M five times over five minutes, then F | No leftover rigs or agents, counts match, no growing lag |
-| A15 | Run `LastHost.rbxlx` (main build) | The encounter starts by itself; no test keys |
+| A15 | Run `LastHost.rbxlx` (main build) | The city encounter starts by itself; no test keys |
 | A16 | Phone or device emulation, during a fight | Controls stay usable; note frame rate and any stutter (measurement, not a pass mark) |
 
 ## Emergency and restart checklist (S11, S16)
@@ -135,6 +135,52 @@ Test place, fixture mode (press Z first) unless stated. The kill keys end your h
 | R18 | Walk or fall out of the world | Either a rescue or "The host left the area"; note which |
 | R19 | Two-player local server: one player fails while the other lives, then both fail | Restart refused with a reason; afterwards only the first player can restart |
 | R20 | Phone or emulation: R1, R2, R9, R12, R14 | LINK, NEXT and BEST reachable by thumb within 3 s; nothing overlaps; RESTART easy to tap; dragging still rotates the view |
+
+## City checklist (S12–S14)
+Open `build/LastHost-UrbanTest.rbxlx`. It has the test keys, but Z and N need the arena. Start with V1–V8 before judging performance.
+
+| # | Do | Expect |
+|---|---|---|
+| V1 | Press Play | You stand on the station forecourt facing the crossing; Output has no errors and names `UrbanMap`; no infected in view for the first seconds |
+| V2 | Walk the main road, cross street and every alley | No gaps, snags or invisible walls; the edges are visibly blocked; road signs and shop signs are readable |
+| V3 | Enter the station by each of its four ground doors | The camera stays usable indoors; you never get stuck in a door |
+| V4 | Take the inside stairs to the second floor and roof, then the fire stair down | You walk up and down without jumping, sliding or falling through; you fit under every landing |
+| V5 | Enter the store by the front, rear and service doors; walk every aisle; cross the market passage | Same |
+| V6 | On the second floor, press Q facing the street windows; then stand above a survivor on the ground floor | Hosts are offered through the glass, never through a floor or wall |
+| V7 | Possess the soldier on the roof from the street, and back | Works only with a clear view and within 100 studs |
+| V8 | Shoot through a window, at a wall and at a floor | Glass lets shots pass; walls and floors stop them |
+| V9 | Stand behind glass or directly above an infected | It cannot hit you; it looks for a way round or up |
+| V10 | Stand on the second floor, then on the roof, for a minute each | Infected come up the stairs. **This is the largest unknown: note where any get stuck** |
+| V11 | Let survivors flee near the station and the store | They choose open routes and stairs, not corners |
+| V12 | Pile up corpses in a doorway | Bodies never block it |
+
+## Appearance and weapon checklist (S13, S14)
+| # | Do | Expect |
+|---|---|---|
+| L1 | Look at each survivor and at least six infected, close and from 60 studs | Police, soldier, civilian and infected are told apart at once; neighbours differ |
+| L2 | Check heads, caps, helmets, hair and faces | Pieces sit on the head. If all are too large, small or floating, the assumed head size of 1.2 studs is wrong |
+| L3 | Watch outfits while bodies walk, shoot and die | Pieces follow their limbs; nothing floats, flickers or falls off |
+| L4 | Infected posture | Tilted head and stoop, also while walking |
+| L5 | Hold each weapon; fire; possess another armed host and return | Barrel points forward, flash at its end, same weapon and look on every body |
+| L6 | Take the review shots in `ART_DIRECTION.md` §6 | Faces and stairs readable, no black corner, warm store and streets, cool station; send the shots |
+| L7 | Compare with `visual_references/` | Rate it with the rubric in `ART_DIRECTION.md` §11 |
+
+## Horde and stress checklist (S16, S17)
+City test place. Full stop chooses 8, 24, 40, 60, 80 or 100 infected; comma chooses the mode; apostrophe starts it; F prints `records`, `rigs`, `waiting`, `dead`, `full`, `reduced`, `paths`; M returns to the normal encounter. **Budgeted** keeps the game's limits, **Rigs** gives every infected a rig, **Active** also gives every one full AI.
+
+| # | Do | Expect |
+|---|---|---|
+| H1 | Press M, then F, and walk through the whole map pressing F now and then | 56 records, never more than 40 rigs or 24 full; nobody appears or vanishes in view |
+| H2 | Fire several shots in the main street and wait | Groups converge from several directions, spread out, and do not march in step |
+| H3 | Let a crowd reach you | At most five wind up together; the rest press round without overlapping badly |
+| H4 | Wound an infected, walk far away, return | Same look, same place, still wounded |
+| H5 | Clear a street, leave and return | It stays empty |
+| H6 | Watch infected 60 to 130 studs away | They still move and attack believably at the reduced rate |
+| H7 | Die and restart five times | Same number of rigs and records each time; the map does not reload; memory does not climb |
+| H8 | Start with a slow connection or a paused client | Nobody attacks before you can see and move |
+| H9 | Each preset in **Budgeted**, then **Rigs**, then **Active**; stand still, then fight | Record FPS, frame time, memory and server heartbeat for each. Stop when it drops below 30 FPS |
+| H10 | H9 on the Redmi Note 12 Pro 4G through a private test, when authorized | Same measurements. These decide the real limits |
+| H11 | Emulate a phone; then slow a desktop client | Phones start with small details hidden and fewer lamps; a desktop drops to the same after about 6 s and stays there; nothing solid or hittable changes |
 
 ## Unverified engine behavior to watch
 | ID | Question | Failure sign |
@@ -170,5 +216,11 @@ Test place, fixture mode (press Z first) unless stated. The kill keys end your h
 | E29 | The mouse is released on the failure panel and locked again as before | Cannot click RESTART, or cursor stays free |
 | E30 | The server's record of the place of death matches what the player sees | Hosts in plain reach refused, or odd ones offered |
 | E31 | Replacing the whole `Hosts` folder replicates cleanly | Old rigs linger, `Preparing host` stays, long hitch |
+| E32 | `KeepOff` navigation modifiers with infinite cost | Routes over cars, shelves or roof edges |
+| E33 | Pathfinding uses the smooth stair ramps and 5 to 8 stud doors with an agent radius of 2 | Infected stay on one floor, or stop at doors |
+| E34 | Cloning a rig keeps joints, `Animator`, collision group and R15 type | Clones stand in a T-pose or lose limbs |
+| E35 | The lighting style, atmosphere and lamp limits look as intended | Pitch-black rooms, glare, lamps popping on and off nearby |
+| E36 | Hiding small parts per client works on the map and on rigs | Details remain, or your own body flickers |
+| E37 | Load time with about 3,800 map instances and 49 rigs | Long freeze at the start or at each restart |
 
 Report each ID as pass or fail with Output text or a short recording.

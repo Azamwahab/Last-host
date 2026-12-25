@@ -12,12 +12,12 @@ All dimensions in Roblox studs. Standard R15 is scale reference; measure actual 
 | Alley | 8–12 | Camera + R15 navigation; validate Brute later |
 | Door clear width/height | 5–6 / 8–9 | Actual agent/camera clearance check mandatory |
 | Interior corridor | 7–10 | Avoid tight corners and shelf bottlenecks |
-| Building story | 12–14 | Ground floors can be taller; roofs decorative unless approved |
+| Building story | 12–14 | Ground floors can be taller; landmark roofs usable where suitable. Built: 14 |
 | Cover | 3–4 low, 6–8 tall | Test avatar/weapon/camera LOS rather than assuming |
 | Main storefront bay | 12–16 | Repeat modular frame, variations in sign/window/door |
 | Small shop | 24×28 to 32×32 | Entry + safe alternate exit when gameplay-critical |
-| Police frontage | ~40×32 | Landmark, limited accessible foyer optional in prototype |
-| Prototype slice | ~160×160 | Fixed authored map, not P3 generator |
+| Police station | ~40×32 | Landmark, fully enterable with several floors (creator requirement); built 46 × 42 |
+| Prototype slice | ~160×160 | Fixed authored map, not P3 generator; built 160 × 172 |
 | Launch city | 512–768 side | Historical proposed budget; tune at P3/P4 |
 
 ## 2. P0 neutral fixture
@@ -35,6 +35,33 @@ See `visual_references/04_slice_plan.png` (schematic not final geometry). The fi
 
 ### Proposed spawn/marker roles
 `PlayerStart`, `Human_Open_A`, `Human_Open_B`, `Human_Occluded`, `Human_Interior`, `Zombie_StreetNorth`, `Zombie_StreetSouth`, `Zombie_Alley`, `TestObjective`, `Exit_Debug`, `NavProbe_*`. H4 in the schematic assumes a genuinely accessible police foyer; if the frontage is decorative-only, relocate H4 behind an exterior wall in reachable space. Never spawn an NPC inside a sealed shell. Marker placement is designer guidance only; server chooses safe spawn positions and rejects invalid geometry. Avoid naming marker as gameplay implementation when merely reserved. NPC count starts low and ramps only if tested; target human 4–6, walkers 6–12 concurrently for early slice, under original proposed active caps. Do not add extra variants merely for appearance.
+
+### As built in P2-VISUAL-01
+`tools/world` describes the map in code and writes two generated files: `src/world/UrbanMap.model.json` (the slice) and `src/world/UrbanKit.model.json` (every reusable model once). Change the code and run `lune run tools/world/generate`; never edit the JSON. This is an authoring tool, not a city generator: the output is always the same.
+
+- **Extent:** X −80…80, Z −86…86, north is −Z. It is 12 studs deeper than proposed so that alleys run behind both rows of buildings.
+- **Streets:** main road along Z, cross street along X, sidewalks with curbs, crossings, and alleys on the north, east, west and south sides. Roadblocks, fences and closed buildings form the edge; a backdrop of simple blocks stands beyond it.
+- **Police station (Central District 12):** ground floor with lobby, reception, interview room, holding cells and storage; second floor with offices, briefing room and street windows; roof with parapets, air units and cover. Ground exits on all four sides. One inside staircase and one outside fire stair each reach both upper levels.
+- **DAYBREAK MART:** glass front, shelves, fridges, checkout, storage; main, rear and service doors.
+- **HOLLIS MARKET:** a covered passage through the south-east block, open at both ends.
+- **Shells:** Hollis Exchange, Mercer Court, Corner Cafe, and the market blocks, all with closed doors or shutters.
+
+**Descriptor contract.** Gameplay reads only `UrbanMap/Descriptor` through `src/server/Environment.luau`; its parts are invisible and cannot collide or be hit. Markers stand 3 studs above their floor, where a root part would be.
+
+| Folder or part | Attributes | Use |
+|---|---|---|
+| `UrbanMap` itself | `minX`, `maxX`, `minZ`, `maxZ` | Playable bounds |
+| `PlayerSpawn` | `Facing` | Starting body |
+| `Survivors` | `ClassId`, `Baseline`, `Zone` | Survivor starts; `Baseline` marks the four of the arena encounter |
+| `Infected` | `Group` | Infected records, 56 in 16 groups |
+| `Zones` | `Kind` | Named regions, kept for later phases |
+| `Entrances` | `Building`, `Kind`, `Width`, `Ground` | Every way in, out and up |
+| `Floors` | `Building`, `Level`, `Rooftop` | Accessible levels |
+| `NavPoints` | none | Known open spots; survivors flee to them |
+
+**Collision rules.** Walls, floors and large props collide and block rays. Glass and rails collide but let rays pass. Small details do neither. Stairs are drawn as steps over one smooth hidden ramp. Tops of vehicles and shelves carry a `KeepOff` navigation modifier. Kit models have a `Kind` attribute, a base pivot and −Z as their front.
+
+`tests/environment.spec.luau` measures the slice (add `--report` for the numbers in `ASSET_MANIFEST.md`) and shows on a grid that every marker, floor and exit is connected. That is not Roblox pathfinding.
 
 ## 4. Environment recipes
 | Module | Required silhouette / details | Collision / navigation |
@@ -64,4 +91,4 @@ Confirmed: generate exactly once at start of each session. New session → new s
 Keep authoritative session state separate from streamed instances: fixed geometry, damage, depleted loot, dead NPCs, infections, destroyed shelter, installed defenses; cleanup listeners, spawned models and transient state on reset. Future Last Stand uses the exact same city, relocates after bosses, supports dual-defense sites with optional secondary pressure for solo, retains persistent losses. No wave/defense work before expansion gate. Avoid topology relying on remote possession/teleportation for mandatory travel.
 
 ## 7. Environment optimization and verification
-Prefer anchored static models, simplified collision proxies, reusable textures/meshes, opaque facades for inaccessible interiors, small active zone, bounded physics and lighting. Use streaming at appropriate stage; validate gameplay availability and safe camera transfer rather than equating streaming with state deletion. Avoid excessive individually scripted props, lights per window, transparent overlapping panes and high-poly unreviewed assets. Decorative objects must not accidentally block raycasts or pathfinding; only mark non-queryable if never intended to block sight or shots. Test ordinary movement, camera clearance, no gaps, safe spawns, LOS, actual NPC route and lighting in Studio. Test the slice before using assets as procedural modules. Current status: no geometry built, map images are schematic instructions.
+Prefer anchored static models, simplified collision proxies, reusable textures/meshes, opaque facades for inaccessible interiors, small active zone, bounded physics and lighting. Use streaming at appropriate stage; validate gameplay availability and safe camera transfer rather than equating streaming with state deletion. Avoid excessive individually scripted props, lights per window, transparent overlapping panes and high-poly unreviewed assets. Decorative objects must not accidentally block raycasts or pathfinding; only mark non-queryable if never intended to block sight or shots. Test ordinary movement, camera clearance, no gaps, safe spawns, LOS, actual NPC route and lighting in Studio. Test the slice before using assets as procedural modules. Current status: the P2 slice is built and checked as data only; map images are schematic instructions.

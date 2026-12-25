@@ -8,18 +8,20 @@ v1.2. P0–P2 implementation on cloud; no automatic approval. Ten combined packa
 | P1-POSSESSION-01 | Eligibility, range/LOS, atomic transfer, cooldown, stale callbacks/rollback | Opus / high | Implemented in `f26ce9f`; awaiting review, Studio pending |
 | P1-CONTROL-01 | Camera/input/target highlight, mobile selection, R15 controller switching | Sonnet / high | Implemented in `7998a7b`; awaiting review, Studio pending |
 | P2-COMBAT-01 | Three representative weapons, server ammo/hit/damage, minimal feedback | Sonnet / medium/high | Implemented in `0bba519`; awaiting review, Studio pending |
-| P2-AI-01 | Walker/human AI, distract/retarget, reduced damage, no passive RP | Sonnet / high | Implemented in `23bf14b`; awaiting review, Studio pending |
-| P2-SURVIVAL-01 | Health/ammo, emergency possession, death/failure and reset rules | Opus / high | Core contracts accepted; bounded emergency logic |
-| P2-VISUAL-01 | Fixed urban slice, reusable modules, R15 skin/outfit variations, basic lighting/audio/animations | Sonnet / high | Approved art refs and assets/fallbacks; no custom zombie meshes |
+| P2-AI-01 | Walker/human AI, distract/retarget, reduced damage, no passive RP | Sonnet / high | Implemented in `23bf14b`; provisionally accepted, Studio pending |
+| P2-SURVIVAL-01 | Health/ammo, emergency possession, death/failure and reset rules | Opus / high | Implemented in `b9d6a0d`; provisionally accepted for cloud work, Studio pending |
+| P2-VISUAL-01 | Fixed urban slice with enterable landmarks, reusable modules, R15 looks, weapon models, lighting, large infected population | Opus / high | Implemented in `acd7369`; awaiting review, Studio pending. Audio, textures and new animations wait for approved assets |
 | P2-PROTOTYPE-01 | Five-minute repeatable encounter, integration and cleanup | Sonnet / high | Prior P2 packages accepted; consolidated candidate |
 | P2-REVIEW-01 | Focused ownership/security/integration review, build, test checklist | Opus / high | Candidate ready for Studio; no fabricated play results |
 
 Potential combination: HOST+POSSESSION if approved as one package and clear checkpoints; VISUAL+PROTOTYPE if asset availability and geometry scope permit. Do not combine unrelated risky work merely to reduce prompt count. Use Sonnet default where adequate; Opus for hard architecture and critical fixes. Current available model/effort names depend on account; no fixed version or quota assumption. Additional fixes are normal. No elapsed-time estimate until actual usage measured.
 
 ## Status / gates
-P0, all P1 packages, P2-COMBAT-01 and P2-AI-01 are implemented; later P2 packages are not started. Server-side movement validation is required before any public testing (P9 at the latest). Each package: implemented → static/build checked where possible → STUDIO-PENDING → provisional creator source acceptance. If critical known source issue, fix before dependents. After P2, run deferred Studio checks in dependency order P0 smoke → P1 ownership/camera → P2 combat/AI/visuals → mobile/cleanup; fix blockers, verify changed behavior, creator approves gameplay AND visuals. Actual device performance can remain explicit pending only if creator approves a prototype-specific exception; P9 release gate still requires device evidence. Do not unlock P3 with a build alone.
+P0, all P1 packages and P2 through P2-VISUAL-01 are implemented; P2-PROTOTYPE-01 and P2-REVIEW-01 are not started. Server-side movement validation is required before any public testing (P9 at the latest). Each package: implemented → static/build checked where possible → STUDIO-PENDING → provisional creator source acceptance. If critical known source issue, fix before dependents. After P2, run deferred Studio checks in dependency order P0 smoke → P1 ownership/camera → P2 combat/AI/visuals → mobile/cleanup; fix blockers, verify changed behavior, creator approves gameplay AND visuals. Actual device performance can remain explicit pending only if creator approves a prototype-specific exception; P9 release gate still requires device evidence. Do not unlock P3 with a build alone.
 
 ## Later phases (locked)
+Provisional population targets for P3 and P4, not measured capacity: about 150–250 infected in the generated city, and major hordes of 40–80.
+
 | Phase | Scope |
 |---|---|
 | P3 | Seeded generator, graph/physical navigation, fallback, diagnostics |

@@ -9,5 +9,6 @@
 - Verify changed code and directly affected regressions: available lint/type checks, deterministic pure logic tests, Rojo build. Record exact commands, tool versions, result and blockers. A build is not gameplay proof. Studio, visual appearance, physics, camera, AI/pathfinding and actual mobile performance remain pending until tested. Do not simulate evidence or fabricate paths, IDs, hashes or screenshots.
 - Update only relevant docs, always `PROJECT_INDEX.md`, `CURRENT_HANDOFF.md`, `CHANGELOG.md` and `PENDING_STUDIO_TESTS.md` as applicable. Report actual candidate/commit/build, changed files, checks, limitations and next proposed task. Keep reports concise. Stop for creator review.
 
+- The city map JSON is generated: edit `tools/world`, then run `lune run tools/world/generate`.
 - Verification: run `scripts/verify.sh` (pinned versions in `rokit.toml`).
 - Skills v1.2: use `SKILLS_GUIDE.md` to explicitly read only task-relevant `.claude/skills/last-host-*/SKILL.md` files. No automatic loading of all skills. Third-party installation is separately approved per `EXTERNAL_SKILLS.md`. Skills grant no additional permissions.

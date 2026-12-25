@@ -50,6 +50,22 @@ Do not assume a material effect alone changes gameplay state. Server decides sta
 ## 6. Animation plan
 R15-compatible animation set with sensible transitions: idle, walk, run, turn, aim, fire, reload, interact, melee, stagger, fall/death (stylized), and optional host-specific ability. Walker: slow weight shift, irregular shamble with stable root, short telegraph before attack. Runner: lean and fast steps, readable wind-up. Brute: wide stance and clear slow wind-up/recovery. Screamer: readable head/arm pose and audio before call. Human AI uses shared locomotion/weapon presentation; possession changes controller not rig or outfit. Avoid conflicting tracks and stale AI callbacks, root-motion-driven unintended teleport, per-frame animation polling or expensive ragdolls. Gameplay timing and hit confirmation remain server-authoritative; animation markers can trigger local presentation, not grant unvalidated damage. Use accessible compatible animations or default placeholders in cloud; document missing IDs/ownership/permissions. Actual blending, foot sliding, reload alignment, attack readability and network replication require Studio review. Do not claim animation quality from static asset existence.
 
+### Implemented in P2-VISUAL-01 (unverified in Studio)
+`src/shared/Appearance.luau` holds 17 looks, separate from class statistics. A look has an `AppearanceId`, class, original role, colors, worn pieces, posture and an empty slot for approved clothing and face IDs. The body keeps its ID as an attribute through possession, waiting and death.
+
+| Class | Looks | Recognizable by |
+|---|---|---|
+| Police officer | 2 | Navy uniform, belt with holster and radio, shoulder patches; cap or tactical vest |
+| Soldier | 2 | Olive uniform, helmet, vest with pouches; one with a backpack |
+| Civilian | 4 | Varied jackets, hair, skin tones and shoes; one with a cap |
+| Walker | 9 | Gray-green or pale skin, sunken eyes and mouth, torn and stained clothing, head tilt and stoop: 6 civilians, 1 officer, 1 soldier, 1 medic |
+
+- Pieces are native parts welded to R15 limbs. They have no weight, collision or hits, and give no armor.
+- Every human look names the infected look it would become (`infectedLook`). Nothing uses it yet; infection stays in P5.
+- **Not final quality:** these are layered native parts, not textured clothing or designed faces. They need approved clothing, face and hair assets, and a check in Studio of fit and joints. Head pieces assume a visible head of 1.2 studs.
+
+`src/shared/WeaponModels.luau` holds the pistol (8 parts), assault rifle (12) and shotgun (10). There is still no two-handed grip or hold pose.
+
 ## 7. P2 acceptance and manual tests
 - Three role/appearance samples if feasible, at least two visually distinct Walker outfits; skin and clothing clearly differentiate without new meshes; fallback marked if assets unavailable.
 - Compare player and AI view from front/back and at third-person distance; ensure outline/targeting not obscured by accessories.
