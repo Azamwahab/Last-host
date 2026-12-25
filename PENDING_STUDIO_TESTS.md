@@ -1,5 +1,5 @@
 # Deferred Roblox Studio verification queue
-S01–S06 are **STUDIO-PENDING** (source `f26ce9f`, test place SHA-256 `719162242cd4…`). S07–S18 are **NOT IMPLEMENTED / NOT RUN**. As relevant candidate becomes available, change to STUDIO-PENDING, then actual pass/fail/blocked with build/commit, environment, date, evidence and issue. This is a test plan, not evidence.
+S01–S07 are **STUDIO-PENDING** (source `24bd27e`, test place SHA-256 `50d22bec9113…`); S15 applies partly (controls and HUD). S08–S18 are otherwise **NOT IMPLEMENTED / NOT RUN**. As relevant candidate becomes available, change to STUDIO-PENDING, then actual pass/fail/blocked with build/commit, environment, date, evidence and issue. This is a test plan, not evidence.
 
 | ID | Phase | Ordinary Studio / device check | Required observation |
 |---|---|---|---|
@@ -24,43 +24,53 @@ S01–S06 are **STUDIO-PENDING** (source `f26ce9f`, test place SHA-256 `71916224
 
 Before P3: resolve critical P0–P2 engine defects, obtain creator gameplay and visual acceptance. Document any approved prototype-only exception (physical device unavailable etc.); never mislabel. Later phase checks (seed batches/physical navigation, infection/sync, persistence, purchases, full profiling, multiplayer) added when authorized; master gates retained. No production service testing in local prototype.
 
-## Steps for S01–S06
-Open `build/LastHost-Test.rbxlx` in Studio on a local copy; do not publish. Keep the Output window open.
+## Desktop checklist (S01–S07)
+Open `build/LastHost-Test.rbxlx` in Studio on a local copy; do not publish. Keep Output open.
 
-**Start (S01, S02)**
-1. Press Play. Expect `server ready`, `client ready`, `[DevTest] ready`, then `ControlGranted`. No errors.
-2. You are a blue-clothed police officer on the green pad. Walk, jump and turn the camera around the walls and cover. No gaps, snags or falls.
-3. Five hosts stand at the markers.
-
-**Transfers (S03, S04, S06).** Wait 6 s between successful transfers.
-
-| Key | From the spawn pad | Expect |
+| # | Do | Expect |
 |---|---|---|
-| 1 | Soldier in front | `TransferCommitted`; you now move the soldier |
-| 0 | Starting body | Back in the police officer |
-| 2 | Far corner | `OutOfRange` |
-| 3 | Behind the tall wall | `Obstructed` |
-| 4 | Disabled host | `TargetUnavailable` |
-| 5 | Occupied host | `TargetOccupied` |
-| R | Repeat the last request | `StaleRequest` |
-| B | Ten requests at once | A few replies, then silence |
+| D1 | Press Play | `server ready`, `client ready`, `[DevTest] ready`, no errors. You are a police officer; notice "Preparing host" may show briefly |
+| D2 | Walk, run, jump, rotate and zoom | Default controls; idle/walk/run/jump/fall animate; camera sits slightly over the right shoulder |
+| D3 | Read the HUD | Lower left: "Police Officer", HP 100 / 100, Infection 0%. Lower right: "Pistol  12". Bottom center: POSSESS [Q]. No default health bar |
+| D4 | Face the soldier, press Q | Cyan outline on eligible visible hosts only; stronger outline and ▼ on the selection; top panel shows class, HP 97/150, infection 12%, Assault Rifle 17 |
+| D5 | Aim at another eligible host; press C | Selection follows the aim; C cycles and the choice stays |
+| D6 | Do nothing for 3 s; also open and press X | Outlines and panel disappear |
+| D7 | Select the soldier, press Q | Camera glides to the soldier in about 0.6 s with no snap; brief cyan link; HUD changes to Soldier 97/150; button counts down from 6 s |
+| D8 | Press Q during cooldown | "Possession recharging", no outlines |
+| D9 | Stand so a host is behind the tall wall and press Q | That host has no outline; nothing shows through the wall |
+| D10 | Aim away from all hosts, press Q, then Q | "No eligible host in view"; nothing moves |
+| D11 | Wait 6 s, return to the police officer | Same body, same HP and ammo; soldier stands idle where you left it |
+| D12 | Keys (wait 6 s between successes): 1 soldier, 0 start, 2 far, 3 wall, 4 disabled, 5 occupied | 1 and 0 transfer; "Out of range", "No line of sight", "Host unavailable", "Host already controlled"; camera and input stay usable |
+| D13 | R, then B, after any request | Server refuses (`StaleRequest`), a few replies then silence; no transfer, input stays usable |
+| D14 | Reset Character | "Host lost", HUD host panels hide, button shows NO LINK; no respawn |
 
-After each transfer compare the printed table: the soldier keeps hp=97, infection=12 and AssaultRifle=17; exactly one body besides the occupied host shows `Player`.
+## Mobile checklist (S07, S15)
+Use Studio device emulation (640×360 and 720×400 landscape), then the Redmi Note 12 Pro 4G when a private test is possible.
 
-**Unverified engine behavior to watch**
+| # | Do | Expect |
+|---|---|---|
+| M1 | Start | Joystick lower left and jump lower right remain usable; host panel and equipment upper left; POSSESS above the jump button |
+| M2 | Drag the right half to look, move with the joystick | Camera and movement work as usual; HUD does not block the drag |
+| M3 | Tap POSSESS | NEXT and ✕ appear beside it; button reads CONFIRM; no key hints |
+| M4 | Tap NEXT, then ✕ | Selection cycles; ✕ closes targeting |
+| M5 | Tap POSSESS twice on a visible host | Transfer as in D7; joystick and jump control the new body |
+| M6 | Rotate or resize the screen | Layout re-flows; no overlap; nothing under notches or the top bar; only one set of buttons |
+| M7 | Enable Reduce Motion in Roblox settings and transfer | Camera cuts instantly; no link effect |
 
+## Unverified engine behavior to watch
 | ID | Question | Failure sign |
 |---|---|---|
-| E01 | Does the old body stay in the world after `Player.Character` changes? | Old body vanishes or `Removed` appears |
-| E02 | Do default controls and camera follow the new body? | No movement, or camera stays behind |
-| E03 | Do repeated `CharacterAdded` events leave duplicate controls or camera jumps? | Double input, drift after several transfers |
-| E04 | Does the client own the new body's physics and the server the old one? Turn on Network owners in visualization options | Laggy movement, or old body still moves with input |
-| E05 | Does the old body stop when left while running or jumping? | It keeps running or floats |
-| E06 | Do created rigs animate, stand at the right height and count as R15? | Sliding, sunken feet, rig warnings |
-| E07 | Does the health bar follow the new body, with no healing? | Wrong or rising health |
-| E08 | Does death end control without respawn? Use Reset Character | New body appears, or no `ControlLost` |
-| E09 | Two-player local server: both request the same host (S05) | Both control it, or neither gets a reply |
-| E10 | Player leaves: does the body stay as an idle host? | Errors in Output |
-| E11 | Is anything missing because the engine never loads a character itself (StarterGui, default sounds)? | Missing interface or sound |
+| E01 | Old body stays after `Player.Character` changes | Old body vanishes |
+| E02 | Controls and camera follow the new body | No movement, or camera stays behind |
+| E03 | Repeated `CharacterAdded` leaves no duplicate controls or camera jumps | Double input, drift after several transfers |
+| E04 | Client owns the new body's physics, server the old (Network owners view) | Lag, or old body moves with input |
+| E05 | Old body stops when left while running or jumping | Keeps running, floats or keeps its run animation (check the Server view too) |
+| E06 | Created rigs stand at the right height, animate once and count as R15 | Sliding, sunken feet, doubled animation, asset errors |
+| E07 | No health regeneration after damage (set a host's Health in the Server view) | Health climbs back |
+| E08 | Death ends control without respawn | New body appears |
+| E09 | Two-player local server, both request one host (S05) | Both control it, or no reply |
+| E10 | Player leaves: body stays as an idle host | Errors in Output |
+| E11 | Nothing is missing because the engine never loads a character | Missing sounds or interface; touch controls absent |
+| E12 | Camera transition near walls | Obvious clipping or disorientation |
 
-Note: after death there is no way back yet; stop and press Play again. Report each ID as pass or fail with Output text or a short recording.
+After death there is no way back yet; stop and press Play again. Report each ID as pass or fail with Output text or a short recording.

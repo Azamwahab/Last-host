@@ -6,7 +6,7 @@ v1.2. P0–P2 implementation on cloud; no automatic approval. Ten combined packa
 | P0-FOUNDATION-01 | Git/Rojo, minimal config/structure, neutral fixture, docs, build checks | Sonnet / medium | Provisionally accepted `9ad21f5`; Studio pending |
 | P1-HOST-01 | Identity, per-body state, registration and ownership contracts | Opus / high | Implemented with P1-POSSESSION-01 in `f26ce9f`; awaiting review, Studio pending |
 | P1-POSSESSION-01 | Eligibility, range/LOS, atomic transfer, cooldown, stale callbacks/rollback | Opus / high | Implemented in `f26ce9f`; awaiting review, Studio pending |
-| P1-CONTROL-01 | Camera/input/target highlight, mobile selection, R15 controller switching | Sonnet / high | Transfer contract accepted; runtime pending |
+| P1-CONTROL-01 | Camera/input/target highlight, mobile selection, R15 controller switching | Sonnet / high | Implemented in `24bd27e`; awaiting review, Studio pending |
 | P2-COMBAT-01 | Three representative weapons, server ammo/hit/damage, minimal feedback | Sonnet / medium/high | P1 provisional source accepted; no known critical ownership issue |
 | P2-AI-01 | Walker/human AI, distract/retarget, reduced damage, no passive RP | Sonnet / high | Combat accepted; budgeted simulation, state restoration |
 | P2-SURVIVAL-01 | Health/ammo, emergency possession, death/failure and reset rules | Opus / high | Core contracts accepted; bounded emergency logic |
@@ -17,7 +17,7 @@ v1.2. P0–P2 implementation on cloud; no automatic approval. Ten combined packa
 Potential combination: HOST+POSSESSION if approved as one package and clear checkpoints; VISUAL+PROTOTYPE if asset availability and geometry scope permit. Do not combine unrelated risky work merely to reduce prompt count. Use Sonnet default where adequate; Opus for hard architecture and critical fixes. Current available model/effort names depend on account; no fixed version or quota assumption. Additional fixes are normal. No elapsed-time estimate until actual usage measured.
 
 ## Status / gates
-P0 and the combined host/possession package are implemented; later tasks are not started. Each package: implemented → static/build checked where possible → STUDIO-PENDING → provisional creator source acceptance. If critical known source issue, fix before dependents. After P2, run deferred Studio checks in dependency order P0 smoke → P1 ownership/camera → P2 combat/AI/visuals → mobile/cleanup; fix blockers, verify changed behavior, creator approves gameplay AND visuals. Actual device performance can remain explicit pending only if creator approves a prototype-specific exception; P9 release gate still requires device evidence. Do not unlock P3 with a build alone.
+P0 and all P1 packages are implemented; P2 is not started. Server-side movement validation is required before any public testing (P9 at the latest). Each package: implemented → static/build checked where possible → STUDIO-PENDING → provisional creator source acceptance. If critical known source issue, fix before dependents. After P2, run deferred Studio checks in dependency order P0 smoke → P1 ownership/camera → P2 combat/AI/visuals → mobile/cleanup; fix blockers, verify changed behavior, creator approves gameplay AND visuals. Actual device performance can remain explicit pending only if creator approves a prototype-specific exception; P9 release gate still requires device evidence. Do not unlock P3 with a build alone.
 
 ## Later phases (locked)
 | Phase | Scope |

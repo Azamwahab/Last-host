@@ -17,6 +17,12 @@ Authoritative complete specification: `LAST_HOST_Master_Handoff.md` v1.2, §§02
 - Cooldown starts on a successful transfer. Rejected or failed transfers cost nothing.
 - The starting body is a Police Officer rig, not the player's own avatar.
 
+Controls added in P1-CONTROL-01, open to creator change:
+- Q opens targeting and confirms; C cycles; X cancels. Touch uses POSSESS, NEXT and ✕ buttons.
+- Targeting closes 3 s after it opens or after the last cycle.
+- The host closest to the aim is preselected until the player cycles.
+- No targeting during cooldown. The camera moves to the new host in 0.6 s, instantly with Reduce Motion.
+
 ## Proposed and pending
 See master for all values: 100 stud range, 6 s cooldown, 3 s emergency window, 15% AI outgoing/20% AI incoming damage, six human classes, four infected + boss, Runner/Brute compatibility, permanent research and session reset sync/energy, sample thresholds/RP, mission templates, difficulty/economy/failure values, eight draft SKUs, wave cadence/extraction/shelter penalty. Treat all as provisional; do not silently finalize or discard. See art specs for proposed palette, map dimensions, fictional urban setting, R15 variant colors and optional animations. P2 proposed fixed ~160×160 slice, police frontage, enterable convenience store, street/alley, 3 representative weapons, Walker-first and 5-minute encounter. Do not implement full infection/mutation/progression before scheduled phases. Preserve neutral fixture for diagnosis.
 

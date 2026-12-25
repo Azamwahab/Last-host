@@ -1,4 +1,11 @@
 # Changelog
+## 2026-12-25 — P1-CONTROL-01 (`24bd27e`)
+- Added the client controller, state sync, eligibility queries, Q/touch targeting, camera transition, HUD and movement clips.
+- Fixed: a failed rollback could leave the target's physics owned by the player. Recovery now fails closed and retries up to three times.
+- Disabled default health regeneration and the engine Animate script on host rigs.
+- Studio test keys now use the client's request sequence.
+- Simulated tests and builds pass; Studio checks pending.
+
 ## 2026-12-25 — P1-HOST-POSSESSION-01 (`f26ce9f`)
 - Added host registry, consciousness records, AI leases and server-authoritative possession with rollback.
 - Players now start in a server-created R15 police officer. Automatic respawn and destruction of replaced characters are off in the place settings.

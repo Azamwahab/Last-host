@@ -1,17 +1,17 @@
 # LAST HOST — Project index
-Current design baseline: v1.2 (25 Dec 2026; skill-pack addition). Status: P1 host and possession source BUILD-VERIFIED with simulated tests; everything in-engine STUDIO-PENDING.
+Current design baseline: v1.2 (25 Dec 2026; skill-pack addition). Status: P1 possession, controls and basic HUD BUILD-VERIFIED with simulated tests; everything in-engine STUDIO-PENDING.
 
 | Item | Current state |
 |---|---|
-| Active task | P1-HOST-POSSESSION-01 (P1-HOST-01 + P1-POSSESSION-01) complete in cloud; stopped for creator review. P1-CONTROL-01 not authorized |
+| Active task | P1-CONTROL-01 complete in cloud; stopped for creator review. P2 not authorized |
 | Cloud scope | P0–P2 only, one approved package at a time |
-| Source repository/branch/commit | `Azamwahab/Last-host` (private), branch `claude/kind-darwin-ps9lxv`, source candidate `f26ce9f` |
-| Place/build artifacts | `build/LastHost.rbxlx` (SHA-256 `576b8c2fc85a70c4e27026c85672ea1f763cd4c04d46c525c1d5deff9a1fabd1`) and Studio test place `build/LastHost-Test.rbxlx` (`719162242cd450ca864b561efd487c84823a2666f4aec0d551e288ca2ce02460`); ignored by Git, reproducible with `scripts/verify.sh` |
-| Accepted implementation baseline | P0 at `9ad21f5`, provisionally accepted for cloud work (Studio pending). P1 not yet accepted |
+| Source repository/branch/commit | `Azamwahab/Last-host` (private), branch `claude/kind-darwin-ps9lxv`, source candidate `24bd27e` |
+| Place/build artifacts | `build/LastHost.rbxlx` (SHA-256 `ade654eb82dd251fe76fe6996b8d52ab3c710be025cc8707f3dcda5952c7d2d3`) and Studio test place `build/LastHost-Test.rbxlx` (`50d22bec9113fa10ff20a520e9c3c0ae9966a2b62ee00b097eadacf4407056f2`); ignored by Git, reproducible with `scripts/verify.sh` |
+| Accepted implementation baseline | P0 `9ad21f5` and P1 host/possession `60c54d2`, provisionally accepted for cloud work (Studio pending). P1-CONTROL not yet accepted |
 | Studio | Not available in cloud; engine checks pending |
 | Physical device | Redmi Note 12 Pro 4G, no measurements |
 | Asset intake | No imported/approved assets |
-| Next gate | Creator review of P1 source; S01–S06 in Studio strongly advised before P1-CONTROL-01. Full P0–P2 engine/visual gate before P3 |
+| Next gate | Creator review and Studio run of S01–S07 before P2. Full P0–P2 engine/visual gate before P3 |
 
 ## Authoritative files
 | File | Responsibility |

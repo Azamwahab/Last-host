@@ -6,7 +6,10 @@
 | `src/server/Core` | Pure logic without Roblox APIs: `HostRegistry`, `Consciousness`, `AIHandoff`, `PossessionService` |
 | `src/server/Engine` | `RobloxBodies` (engine adapter), `HostFactory` (R15 rigs) |
 | `src/server/GameSession`, `Bootstrap` | Wires one session per server; players join it as separate consciousnesses |
-| `src/client/Bootstrap` | Entry point only; default Roblox camera and controls |
+| `src/client/Core` | Pure client logic: `PossessionClient`, `Targeting`, `CameraTransition`, `HudModel`, `Layout`, `Locomotion` |
+| `src/client/View` | Roblox adapters: `CameraController`, `Highlights`, `Hud`, `Input`, `Movement` |
+| `src/client/Bootstrap`, `ControllerHandle` | One controller per client; default Roblox movement and camera outside transfers |
+| `src/character/Health` | Empty script that replaces default health regeneration |
 | `src/world/TestFixture.model.json` | Workspace/TestFixture |
 | `src/devtest` | Studio-only test bench, mapped only by `test.project.json` |
 
@@ -26,14 +29,27 @@ Two Rojo projects share the source: `default.project.json` (main) and `test.proj
 
 `request` runs both steps back to back today. P1-CONTROL-01 can place a transition or streaming wait between them.
 
-## Client notification contract
-Defined in `src/shared/PossessionProtocol.luau`: `ControlGranted`, `TransferCommitted`, `TransferRejected`, `ControlLost`, each with an increasing `revision`. Clients switch camera and input only on confirmed ownership.
+## Client contract and controller
+Defined in `src/shared/PossessionProtocol.luau`. Three remotes: `RequestPossession`, `QueryPossession` (`Sync`, `Targets`; separate rate limit) and `PossessionEvent`.
+- Control events raise `revision`; `Snapshot` and `Targets` do not. Each event carries phase, controlled body summary and cooldown, so the newest one is sufficient.
+- The client syncs on start, while it has no body, after a timeout, a revision gap or a stale-sequence rejection, and when its character differs from the confirmed body for 1.5 s.
+- `Targets` is a server dry run of the same checks; the client only filters it by camera visibility and orders it by aim. The request is validated again.
+- One request in flight; a 3 s timeout releases input. `ControllerHandle` shares the single request sequence with the Studio test keys.
+- Camera: hold on request, blend on confirmation, restore on rejection, timeout or missing rig. No body is moved for it.
+
+## Failure handling
+Each engine call in a rollback runs independently. If the source cannot be restored, nobody controls anything (`Faulted`, character cleared) and `reconcile()` retries up to three times. A body whose physics cannot be returned to the server is disabled until a retry succeeds.
+
+## Required before public testing
+Server-side movement validation (speed, teleport, noclip) for client-owned bodies, so range and line of sight cannot be beaten with a faked position. Not implemented.
 
 ## Engine facts used
 Source: Roblox `creator-docs` at `83b1fed`, read 2026-12-25. Behavior in a running game is unverified.
 - `Player.Character` can be assigned and `CharacterAdded` fires soon after.
 - `Workspace.PlayerCharacterDestroyBehavior` can destroy a replaced character and scripts cannot change it, so both projects set `Disabled`. **Without this, possession could delete the old body.**
 - `Players.CharacterAutoLoads` is off, because an automatic respawn would create a new body.
+- A default script regenerates health unless a `Script` named `Health` is in `StarterCharacterScripts`.
+- Server-assigned rigs are not expected to get the default `Animate` script, so the client plays the movement clips (unverified).
 - `CreateHumanoidModelFromDescriptionAsync` takes an explicit R15 rig type, so rigs do not depend on avatar settings.
 - `SetNetworkOwner` covers the connected assembly and fails on anchored parts. AI bodies are set to the server explicitly, because the engine otherwise assigns nearby parts to clients.
 
