@@ -6,12 +6,17 @@
 	and swaps ownership. Everything from the second validation to the end of the engine
 	step runs without yielding, so no other request can interleave.
 
+	When a controlled body dies, its consciousness enters one emergency: until a fixed
+	deadline it may possess another body, judged from where the server saw the host die.
+	The dead body is never controlled again. Without a rescue the run fails.
+
 	Engine access goes through the injected Engine table; tests supply a double.
 ]]
 
 local AIHandoff = require("./AIHandoff")
 local Consciousness = require("./Consciousness")
 local HostRegistry = require("./HostRegistry")
+local RunStats = require("./RunStats")
 
 type Body = HostRegistry.Body
 type Consciousness = Consciousness.Consciousness
@@ -21,6 +26,10 @@ export type Engine = {
 	isReady: (body: Body) -> boolean,
 	distance: (source: Body, target: Body) -> number?,
 	hasLineOfSight: (source: Body, target: Body) -> boolean,
+	-- Where a body is right now, as plain values, or nil if its rig is unusable.
+	anchor: (body: Body) -> Consciousness.Anchor?,
+	distanceFrom: (anchor: Consciousness.Anchor, target: Body) -> number?,
+	hasLineOfSightFrom: (anchor: Consciousness.Anchor, target: Body) -> boolean,
 	-- Gives the player's character and physics to a body. Errors on failure; must not yield.
 	attach: (consciousnessId: string, body: Body) -> (),
 	-- Returns a body's physics to the server. Errors on failure; must not yield.
@@ -39,12 +48,15 @@ export type Settings = {
 	queryBurst: number,
 	queriesPerSecond: number,
 	recoveryAttempts: number,
+	emergencyWindow: number,
+	emergencyRange: number,
 }
 
 export type Dependencies = {
 	registry: HostRegistry.HostRegistry,
 	handoff: AIHandoff.AIHandoff,
 	engine: Engine,
+	stats: RunStats.RunStats,
 	settings: Settings,
 	isClassPermitted: (classId: string) -> boolean,
 	now: () -> number,
@@ -56,8 +68,10 @@ type Pending = {
 	id: string,
 	consciousnessId: string,
 	requestId: number,
-	sourceId: string,
-	sourceGeneration: number,
+	-- Ordinary transfers have a living source; emergency ones name the emergency instead.
+	sourceId: string?,
+	sourceGeneration: number?,
+	emergencyId: string?,
 	targetId: string,
 	targetGeneration: number,
 	expiresAt: number,
@@ -96,6 +110,7 @@ type Fields = {
 	_stranded: { [string]: boolean },
 	_nextConsciousness: number,
 	_nextTransfer: number,
+	_nextEmergency: number,
 	_closed: boolean,
 }
 export type PossessionService = typeof(setmetatable({} :: Fields, PossessionService))
@@ -134,6 +149,7 @@ function PossessionService.new(deps: Dependencies): PossessionService
 			_stranded = {},
 			_nextConsciousness = 1,
 			_nextTransfer = 1,
+			_nextEmergency = 1,
 			_closed = false,
 		} :: Fields,
 		PossessionService
@@ -173,6 +189,16 @@ local function send(self: PossessionService, who: Consciousness, event: { [strin
 	event.bodyId = if body then body.id else nil
 	event.body = if body then summarize(self, body) else nil
 	event.cooldownRemaining = cooldownRemaining(self, who)
+	local emergency = who.emergency
+	event.emergency = if emergency
+		then {
+			id = emergency.id,
+			bodyId = emergency.bodyId,
+			remaining = math.max(0, emergency.endsAt - self._deps.now()),
+			anchor = emergency.anchor.root,
+		}
+		else nil
+	event.failure = who.failure
 	local ok, err = pcall(self._deps.emit, who.id, event)
 	if not ok then
 		self._deps.log(`event delivery failed for {who.id}: {err}`)
@@ -201,13 +227,14 @@ local function detachSafely(self: PossessionService, body: Body): boolean
 	return ok
 end
 
-local function releaseCharacter(self: PossessionService, who: Consciousness)
+local function releaseCharacter(self: PossessionService, who: Consciousness): boolean
 	local ok, err = runWithoutYield(function()
 		self._deps.engine.release(who.id)
 	end)
 	if not ok then
 		self._deps.log(`release failed for {who.id}: {err}`)
 	end
+	return ok
 end
 
 -- Hands a body nobody controls back to the server and AI. If its physics cannot be
@@ -222,15 +249,74 @@ local function releaseBody(self: PossessionService, body: Body)
 	end
 end
 
-local function loseControl(
+-- Ends the run for one consciousness, once. It controls nothing afterwards, and only a
+-- new session gives it a body again.
+local function failRun(self: PossessionService, who: Consciousness, cause: string)
+	if who.phase == "Failed" then
+		return
+	end
+	clearPending(self, who)
+	who.phase = "Failed"
+	who.emergency = nil
+	who.recovery = nil
+	local body = self._deps.registry:bodyOf(who.id)
+	releaseCharacter(self, who)
+	if body and self._deps.registry:releasePlayer(body.id) then
+		releaseBody(self, body)
+	end
+	local summary = self._deps.stats:settle(who.id)
+	who.failure = {
+		cause = cause,
+		survivedSeconds = summary.survivedSeconds,
+		possessions = summary.possessions,
+		infectedDefeated = summary.infectedDefeated,
+	}
+	emit(self, who, { type = "RunFailed", code = cause })
+end
+
+-- Opens the rescue window for a host that just died. The caller guarantees one call per
+-- death; the deadline set here is never moved.
+local function startEmergency(
 	self: PossessionService,
 	who: Consciousness,
-	phase: Consciousness.Phase,
-	reason: string
+	body: Body,
+	anchor: Consciousness.Anchor?
 )
 	clearPending(self, who)
-	who.phase = phase
-	emit(self, who, { type = "ControlLost", code = reason })
+	who.recovery = nil
+	if not anchor then
+		self._deps.log(`no rescue for {who.id}: position of {body.id} unknown`)
+		failRun(self, who, "HostRemoved")
+		return
+	end
+	who.phase = "Emergency"
+	who.emergency = {
+		id = `{who.sessionId}:E{self._nextEmergency}`,
+		bodyId = body.id,
+		endsAt = self._deps.now() + self._deps.settings.emergencyWindow,
+		anchor = anchor,
+	}
+	self._nextEmergency += 1
+	emit(self, who, { type = "EmergencyStarted", code = "Dead" })
+end
+
+local function anchorOf(self: PossessionService, body: Body): Consciousness.Anchor?
+	local ok, result = pcall(self._deps.engine.anchor, body)
+	if not ok then
+		self._deps.log(`anchor failed for {body.id}: {result}`)
+		return nil
+	end
+	return result
+end
+
+-- Fails the run if its rescue deadline has passed. Requests arriving at the deadline count.
+local function expire(self: PossessionService, who: Consciousness): boolean
+	local emergency = who.emergency
+	if who.phase == "Emergency" and emergency and self._deps.now() > emergency.endsAt then
+		failRun(self, who, "EmergencyExpired")
+		return true
+	end
+	return false
 end
 
 -- What other services may know about a consciousness. Nil once it has left.
@@ -267,7 +353,7 @@ end
 function PossessionService.bodyLost(self: PossessionService, bodyId: string, reason: "Dead" | "Removed")
 	local registry = self._deps.registry
 	local body = registry:get(bodyId)
-	if not body then
+	if self._closed or not body then
 		return
 	end
 	local controller = body.controller
@@ -275,7 +361,10 @@ function PossessionService.bodyLost(self: PossessionService, bodyId: string, rea
 	if reason == "Dead" and controller.kind == "Unavailable" and controller.reason == "Dead" then
 		return
 	end
+	-- Read before anything changes the rig.
+	local anchor = if reason == "Dead" and controller.kind == "Player" then anchorOf(self, body) else nil
 	self._deps.handoff:revoke(bodyId)
+	body.state.reload = nil
 	if reason == "Removed" then
 		registry:remove(bodyId)
 	else
@@ -290,7 +379,11 @@ function PossessionService.bodyLost(self: PossessionService, bodyId: string, rea
 		local who = self._consciousnesses[controller.consciousnessId]
 		-- During a commit, commit() notices the loss itself and recovers.
 		if who and who.phase ~= "Committing" then
-			loseControl(self, who, "Disembodied", reason)
+			if reason == "Dead" then
+				startEmergency(self, who, body, anchor)
+			else
+				failRun(self, who, "HostRemoved")
+			end
 		end
 	end
 end
@@ -330,6 +423,7 @@ local function takeControl(self: PossessionService, who: Consciousness, body: Bo
 	end
 	who.phase = "Active"
 	who.recovery = nil
+	deps.stats:started(who.id)
 	emit(self, who, { type = "ControlGranted" })
 	return true
 end
@@ -341,6 +435,33 @@ function PossessionService.embody(self: PossessionService, consciousnessId: stri
 		return false
 	end
 	return takeControl(self, who, body)
+end
+
+-- Ends the run of a consciousness that can no longer play, for example because its
+-- starting body could not be created.
+function PossessionService.fail(self: PossessionService, consciousnessId: string, cause: string)
+	local who = self._consciousnesses[consciousnessId]
+	if who and not self._closed then
+		failRun(self, who, cause)
+	end
+end
+
+-- Ends emergencies whose deadline has passed. Call several times a second.
+function PossessionService.update(self: PossessionService)
+	if self._closed then
+		return
+	end
+	for _, who in table.clone(self._consciousnesses) do
+		expire(self, who)
+	end
+end
+
+-- Sends one player an event that changes nothing here, with their current state.
+function PossessionService.tell(self: PossessionService, consciousnessId: string, event: { [string]: any })
+	local who = self._consciousnesses[consciousnessId]
+	if who then
+		send(self, who, event)
+	end
 end
 
 -- Retries cleanup that failed earlier. Cheap when nothing is pending; call periodically.
@@ -362,15 +483,14 @@ function PossessionService.reconcile(self: PossessionService)
 	end
 	for _, who in self._consciousnesses do
 		local recovery = who.recovery
-		if
-			who.phase == "Faulted"
-			and recovery
-			and recovery.attempts < self._deps.settings.recoveryAttempts
-		then
+		if who.phase == "Faulted" and recovery then
 			recovery.attempts += 1
 			local body = registry:get(recovery.bodyId)
 			if body and body.controller.kind == "AI" and not takeControl(self, who, body) then
 				who.phase = "Faulted"
+			end
+			if who.phase == "Faulted" and recovery.attempts >= self._deps.settings.recoveryAttempts then
+				failRun(self, who, "LinkLost")
 			end
 		end
 	end
@@ -392,6 +512,7 @@ function PossessionService.removeConsciousness(self: PossessionService, consciou
 	end
 	clearPending(self, who)
 	self._consciousnesses[consciousnessId] = nil
+	self._deps.stats:forget(consciousnessId)
 	local body = self._deps.registry:bodyOf(consciousnessId)
 	if body and self._deps.registry:releasePlayer(body.id) then
 		releaseBody(self, body)
@@ -400,21 +521,18 @@ end
 
 -- Transfers --------------------------------------------------------------------------
 
--- Returns a rejection code, or nil if the transfer is currently allowed.
-local function validate(self: PossessionService, who: Consciousness, source: Body?, target: Body?): string?
+-- The part of eligibility that depends only on the target and where it is judged from.
+local function validateTarget(
+	self: PossessionService,
+	who: Consciousness,
+	target: Body?,
+	range: number,
+	distanceTo: (Body) -> number?,
+	sees: ((Body) -> boolean)?
+): string?
 	local deps = self._deps
-	if who.phase ~= "Active" then
-		return "NotEmbodied"
-	elseif not source or deps.registry:bodyOf(who.id) ~= source then
-		return "SourceMismatch"
-	elseif source.state.health <= 0 or not deps.engine.isReady(source) then
-		return "SourceUnavailable"
-	elseif deps.now() < who.cooldownEndsAt then
-		return "OnCooldown"
-	elseif not target or target.sessionId ~= who.sessionId then
+	if not target or target.sessionId ~= who.sessionId then
 		return "TargetNotFound"
-	elseif target == source then
-		return "TargetIsSource"
 	elseif target.controller.kind == "Player" then
 		return "TargetOccupied"
 	elseif target.controller.kind ~= "AI" or target.state.health <= 0 or not deps.engine.isReady(target) then
@@ -422,14 +540,77 @@ local function validate(self: PossessionService, who: Consciousness, source: Bod
 	elseif not deps.isClassPermitted(target.classId) then
 		return "ClassNotPermitted"
 	end
-	local distance = deps.engine.distance(source, target)
+	local distance = distanceTo(target)
 	-- Written so that nil and NaN are rejected.
-	if not distance or not (distance <= deps.settings.range) then
+	if not distance or not (distance <= range) then
 		return "OutOfRange"
-	elseif deps.settings.requireLineOfSight and not deps.engine.hasLineOfSight(source, target) then
+	elseif sees and not sees(target) then
 		return "Obstructed"
 	end
 	return nil
+end
+
+-- Returns a rejection code, or nil if the transfer is currently allowed.
+local function validate(self: PossessionService, who: Consciousness, source: Body?, target: Body?): string?
+	local deps = self._deps
+	if who.phase == "Emergency" then
+		return "EmergencyActive"
+	elseif who.phase == "Failed" then
+		return "RunFailed"
+	elseif who.phase ~= "Active" then
+		return "NotEmbodied"
+	elseif not source or deps.registry:bodyOf(who.id) ~= source then
+		return "SourceMismatch"
+	elseif source.state.health <= 0 or not deps.engine.isReady(source) then
+		return "SourceUnavailable"
+	elseif deps.now() < who.cooldownEndsAt then
+		return "OnCooldown"
+	elseif target == source then
+		return "TargetIsSource"
+	end
+	local living = source
+	return validateTarget(
+		self,
+		who,
+		target,
+		deps.settings.range,
+		function(body)
+			return deps.engine.distance(living, body)
+		end,
+		if deps.settings.requireLineOfSight
+			then function(body)
+				return deps.engine.hasLineOfSight(living, body)
+			end
+			else nil
+	)
+end
+
+-- The same for an emergency. The dead host needs no validation: the emergency is proof of
+-- it, and range and sight are judged from where the server saw it die. No cooldown.
+local function validateEmergency(
+	self: PossessionService,
+	who: Consciousness,
+	emergencyId: string,
+	deadBodyId: string,
+	target: Body?
+): string?
+	local deps = self._deps
+	local emergency = who.emergency
+	if who.phase == "Failed" then
+		return "RunFailed"
+	elseif who.phase ~= "Emergency" or not emergency or emergency.id ~= emergencyId then
+		return "NoEmergency"
+	elseif deps.now() > emergency.endsAt then
+		return "EmergencyExpired"
+	elseif deadBodyId ~= emergency.bodyId then
+		return "SourceMismatch"
+	end
+	local anchor = emergency.anchor
+	return validateTarget(self, who, target, deps.settings.emergencyRange, function(body)
+		return deps.engine.distanceFrom(anchor, body)
+	end, function(body)
+		return deps.engine.hasLineOfSightFrom(anchor, body)
+	end)
 end
 
 -- Token bucket. Returns the remaining tokens, or nil if the call must be refused.
@@ -492,6 +673,7 @@ function PossessionService.begin(self: PossessionService, consciousnessId: strin
 		or not isId(request.sessionId)
 		or not isId(request.sourceBodyId)
 		or not isId(request.targetBodyId)
+		or (request.emergencyId ~= nil and not isId(request.emergencyId))
 	then
 		return reject(self, who, "InvalidRequest")
 	end
@@ -511,13 +693,21 @@ function PossessionService.begin(self: PossessionService, consciousnessId: strin
 	end
 	clearPending(self, who)
 
-	local source = deps.registry:get(request.sourceBodyId)
 	local target = deps.registry:get(request.targetBodyId)
-	local code = validate(self, who, source, target)
+	local emergencyId: string? = request.emergencyId
+	local source: Body? = nil
+	local code: string?
+	if emergencyId then
+		code = validateEmergency(self, who, emergencyId, request.sourceBodyId, target)
+	else
+		source = deps.registry:get(request.sourceBodyId)
+		code = validate(self, who, source, target)
+	end
 	if code then
+		expire(self, who)
 		return reject(self, who, code, requestId)
 	end
-	assert(source and target, "validated bodies are missing")
+	assert(target and (source or who.emergency), "validated bodies are missing")
 
 	local transferId = `{who.sessionId}:T{self._nextTransfer}`
 	self._nextTransfer += 1
@@ -525,8 +715,9 @@ function PossessionService.begin(self: PossessionService, consciousnessId: strin
 		id = transferId,
 		consciousnessId = who.id,
 		requestId = requestId,
-		sourceId = source.id,
-		sourceGeneration = source.generation,
+		sourceId = if source then source.id else nil,
+		sourceGeneration = if source then source.generation else nil,
+		emergencyId = emergencyId,
 		targetId = target.id,
 		targetGeneration = target.generation,
 		expiresAt = deps.now() + deps.settings.pendingTimeout,
@@ -563,13 +754,80 @@ local function rollBack(self: PossessionService, who: Consciousness, source: Bod
 		deps.registry:releasePlayer(source.id)
 	end
 	releaseCharacter(self, who)
-	releaseBody(self, source)
-	if deps.registry:get(source.id) == source and source.state.health > 0 then
-		who.recovery = { bodyId = source.id, attempts = 0 }
-		loseControl(self, who, "Faulted", "RollbackFailed")
+	if deps.registry:get(source.id) ~= source then
+		failRun(self, who, "HostRemoved")
+	elseif source.state.health <= 0 then
+		-- It died while the transfer was being settled, so this is a death like any other.
+		detachSafely(self, source)
+		startEmergency(self, who, source, anchorOf(self, source))
 	else
-		loseControl(self, who, "Disembodied", "SourceLost")
+		releaseBody(self, source)
+		clearPending(self, who)
+		who.recovery = { bodyId = source.id, attempts = 0 }
+		who.phase = "Faulted"
+		emit(self, who, { type = "ControlLost", code = "RollbackFailed" })
 	end
+end
+
+-- Moves a disembodied consciousness into a living body. Failure returns to the same
+-- emergency with the same deadline, or ends the run if that is not safely possible.
+local function commitEmergency(self: PossessionService, who: Consciousness, pending: Pending): Result
+	local deps, transferId = self._deps, pending.id
+	local emergency = who.emergency
+	local target = deps.registry:get(pending.targetId)
+	local deadBodyId = if emergency then emergency.bodyId else ""
+	local code = validateEmergency(self, who, pending.emergencyId :: string, deadBodyId, target)
+	if code then
+		expire(self, who)
+		return reject(self, who, code, pending.requestId, transferId)
+	end
+	assert(emergency and target, "validated emergency is missing")
+	if target.generation ~= pending.targetGeneration then
+		return reject(self, who, "TargetChanged", pending.requestId, transferId)
+	end
+
+	-- Nothing below may yield until ownership is settled.
+	who.phase = "Committing"
+	deps.handoff:revoke(target.id)
+	if not deps.registry:assignPlayer(target.id, who.id) then
+		who.phase = "Emergency"
+		deps.handoff:grant(target.id)
+		return reject(self, who, "TransferFailed", pending.requestId, transferId)
+	end
+	local ok, err = runWithoutYield(function()
+		deps.engine.attach(who.id, target)
+	end)
+	if ok and deps.registry:bodyOf(who.id) ~= target then
+		ok, err = false, "target lost during transfer"
+	end
+	if not ok then
+		deps.log(`emergency transfer {transferId} failed: {err}`)
+		if deps.registry:bodyOf(who.id) == target then
+			deps.registry:releasePlayer(target.id)
+		end
+		-- The dead host is never given back, so the player is left without a character.
+		local released = releaseCharacter(self, who)
+		releaseBody(self, target)
+		who.phase = "Emergency"
+		if not released then
+			failRun(self, who, "LinkLost")
+		else
+			expire(self, who)
+		end
+		return reject(self, who, "TransferFailed", pending.requestId, transferId)
+	end
+
+	who.phase = "Active"
+	who.emergency = nil
+	who.cooldownEndsAt = deps.now() + deps.settings.cooldown
+	deps.stats:possessed(who.id)
+	emit(self, who, {
+		type = "TransferCommitted",
+		requestId = pending.requestId,
+		transferId = transferId,
+		previousBodyId = deadBodyId,
+	})
+	return { ok = true, transferId = transferId }
 end
 
 -- Completes a pending transfer exactly once.
@@ -582,10 +840,13 @@ function PossessionService.commit(self: PossessionService, transferId: string): 
 	end
 	clearPending(self, who)
 
-	if deps.now() > pending.expiresAt then
+	if pending.emergencyId then
+		return commitEmergency(self, who, pending) -- its deadline is the emergency's own
+	elseif deps.now() > pending.expiresAt then
 		return reject(self, who, "TransferExpired", pending.requestId, transferId)
 	end
-	local source, target = deps.registry:get(pending.sourceId), deps.registry:get(pending.targetId)
+	local source = deps.registry:get(pending.sourceId :: string)
+	local target = deps.registry:get(pending.targetId)
 	local code = validate(self, who, source, target)
 	if code then
 		return reject(self, who, code, pending.requestId, transferId)
@@ -622,6 +883,7 @@ function PossessionService.commit(self: PossessionService, transferId: string): 
 
 	who.phase = "Active"
 	who.cooldownEndsAt = deps.now() + deps.settings.cooldown
+	deps.stats:possessed(who.id)
 	deps.handoff:grant(source.id)
 	emit(self, who, {
 		type = "TransferCommitted",
@@ -662,10 +924,18 @@ function PossessionService.query(self: PossessionService, consciousnessId: strin
 		return { ok = false, code = "InvalidRequest" }
 	end
 
+	expire(self, who)
 	local source = self._deps.registry:bodyOf(who.id)
+	local emergency = who.emergency
 	local targets: { BodySummary } = {}
 	local code: string? = nil
-	if who.phase ~= "Active" or not source then
+	if who.phase == "Emergency" and emergency then
+		for _, body in self._deps.registry:all() do
+			if not validateEmergency(self, who, emergency.id, emergency.bodyId, body) then
+				table.insert(targets, summarize(self, body))
+			end
+		end
+	elseif who.phase ~= "Active" or not source then
 		code = "NotEmbodied"
 	elseif self._deps.now() < who.cooldownEndsAt then
 		code = "OnCooldown"
@@ -682,7 +952,13 @@ end
 
 -- Ends the session: every lease, pending transfer and record is dropped.
 function PossessionService.close(self: PossessionService)
+	if self._closed then
+		return
+	end
 	self._closed = true
+	for _, who in self._consciousnesses do
+		releaseCharacter(self, who) -- no player may keep a reference to a rig about to go
+	end
 	table.clear(self._pending)
 	table.clear(self._stranded)
 	table.clear(self._consciousnesses)

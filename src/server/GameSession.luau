@@ -1,5 +1,6 @@
 --!strict
--- Wires one session: registry, possession, players and engine signals.
+-- Wires one session: registry, possession, players and engine signals. A session is never
+-- reused; RunLifecycle replaces it.
 
 local PhysicsService = game:GetService("PhysicsService")
 local Players = game:GetService("Players")
@@ -14,6 +15,7 @@ local RobloxAI = require("./Engine/RobloxAI")
 local PossessionService = require("./Core/PossessionService")
 local RobloxBodies = require("./Engine/RobloxBodies")
 local RobloxCombat = require("./Engine/RobloxCombat")
+local RunStats = require("./Core/RunStats")
 local Vitals = require("./Core/Vitals")
 
 local shared = ReplicatedStorage:WaitForChild("LastHostShared")
@@ -43,6 +45,7 @@ type Fields = {
 	handoff: AIHandoff.AIHandoff,
 	combat: CombatService.CombatService,
 	ai: Director.Director,
+	stats: RunStats.RunStats,
 	-- Optional observer for test tools.
 	onDamage: ((report: CombatService.DamageReport) -> ())?,
 	_vitals: Vitals.Vitals,
@@ -52,6 +55,8 @@ type Fields = {
 	_playerOf: { [string]: Player },
 	_consciousnessOf: { [Player]: string },
 	_connections: { RBXScriptConnection },
+	_position: Vector3, -- where players start
+	_aborted: boolean,
 	_closed: boolean,
 }
 export type GameSession = typeof(setmetatable({} :: Fields, GameSession))
@@ -81,7 +86,8 @@ local function joinHostGroup(model: Model)
 	model.DescendantAdded:Connect(assignGroup)
 end
 
-function GameSession.new(id: string): GameSession
+-- Must not yield: the lifecycle swaps sessions in one step.
+function GameSession.new(id: string, position: Vector3): GameSession
 	local remotes = ReplicatedStorage:WaitForChild(PossessionProtocol.folderName)
 	local requestRemote = remotes:WaitForChild(PossessionProtocol.requestName) :: RemoteEvent
 	local eventRemote = remotes:WaitForChild(PossessionProtocol.eventName) :: RemoteEvent
@@ -111,7 +117,17 @@ function GameSession.new(id: string): GameSession
 	local bodyEngine = RobloxBodies.newEngine(registry, function(consciousnessId)
 		return playerOf[consciousnessId]
 	end)
+	local stats = RunStats.new({
+		registry = registry,
+		factionOf = function(classId)
+			local class = Config.hostClasses[classId]
+			return class and class.faction
+		end,
+		contributionShare = Config.run.contributionShare,
+		now = os.clock,
+	})
 	local possession = PossessionService.new({
+		stats = stats,
 		registry = registry,
 		handoff = handoff,
 		engine = bodyEngine,
@@ -193,6 +209,7 @@ function GameSession.new(id: string): GameSession
 			end
 		end,
 		onDamage = function(report)
+			stats:damaged(report)
 			director:damaged(report.attackerId, report.targetId, report.applied)
 			if self.onDamage then
 				self.onDamage(report)
@@ -230,7 +247,8 @@ function GameSession.new(id: string): GameSession
 			end
 			return positions
 		end,
-		-- A player's own body stays, even dead: the camera and later rescue rely on it.
+		-- A body stays while a player's Character still points at it. That ends with a
+		-- rescue or with the run, and the corpse is then removed like any other.
 		keepCorpse = function(body)
 			for _, player in playerOf do
 				if player.Character == body.handle then
@@ -253,6 +271,7 @@ function GameSession.new(id: string): GameSession
 			handoff = handoff,
 			combat = combat,
 			ai = director,
+			stats = stats,
 			onDamage = nil,
 			_vitals = vitals,
 			onEvent = nil,
@@ -260,6 +279,8 @@ function GameSession.new(id: string): GameSession
 			_playerOf = playerOf,
 			_consciousnessOf = {},
 			_connections = {},
+			_position = position,
+			_aborted = false,
 			_closed = false,
 		} :: Fields,
 		GameSession
@@ -293,25 +314,34 @@ function GameSession.new(id: string): GameSession
 			end
 		end)
 	)
-	task.spawn(function()
-		while not self._closed do
-			task.wait(Config.combat.updateInterval)
-			combat:update()
-		end
+	-- Ends with the session: nothing runs after the wait that outlives it.
+	local function every(interval: number, step: () -> ())
+		task.spawn(function()
+			while true do
+				task.wait(interval)
+				if self._closed then
+					return
+				end
+				step()
+			end
+		end)
+	end
+	every(Config.combat.updateInterval, function()
+		possession:update()
+		combat:update()
 	end)
-	task.spawn(function()
-		while not self._closed do
-			task.wait(Config.ai.updateInterval)
-			director:update()
-		end
+	every(Config.ai.updateInterval, function()
+		director:update()
 	end)
-	task.spawn(function()
-		while not self._closed do
-			task.wait(RECONCILE_INTERVAL)
-			possession:reconcile()
-		end
+	every(RECONCILE_INTERVAL, function()
+		possession:reconcile()
 	end)
 	return self
+end
+
+-- Closed, or given up on. Nothing may be added to it any more.
+function GameSession.isOver(self: GameSession): boolean
+	return self._closed or self._aborted
 end
 
 -- Yields while the rig is created. Returns nil on failure.
@@ -325,6 +355,9 @@ function GameSession.spawnHost(
 	assert(class, `unknown host class {classId}`)
 	local settings: HostOptions = options or {}
 	local health = settings.health or class.maxHealth
+	if self:isOver() then
+		return nil
+	end
 	if not settings.starting and not self.ai:canSpawn(class.faction) then
 		log(`{classId} not created: the {class.faction} budget is full`)
 		return nil
@@ -334,8 +367,8 @@ function GameSession.spawnHost(
 	if not model then
 		return nil
 	end
-	if self._closed then
-		model:Destroy()
+	if self:isOver() then
+		model:Destroy() -- the session ended while the rig was loading
 		return nil
 	end
 	local equipment = settings.equipment or class.equipment
@@ -386,6 +419,7 @@ function GameSession.spawnHost(
 	model.AncestryChanged:Connect(function()
 		if not model:IsDescendantOf(workspace) then
 			self.possession:bodyLost(body.id, "Removed")
+			self.stats:forgetBody(body.id)
 		end
 	end)
 	-- Last: AI starts only once the rig, physics, weapon and connections are ready.
@@ -393,26 +427,46 @@ function GameSession.spawnHost(
 	return body
 end
 
--- Yields. Gives a joining player a consciousness and a starting body.
-function GameSession.addPlayer(self: GameSession, player: Player, position: Vector3)
+-- Yields. Gives a player a consciousness and a starting body. Returns whether they are
+-- playing; if not, their run has failed and the client offers a restart.
+function GameSession.addPlayer(self: GameSession, player: Player): boolean
 	if self._closed or self._consciousnessOf[player] then
-		return
+		return false
 	end
 	local consciousness = self.possession:addConsciousness(player.UserId)
-	self._consciousnessOf[player] = consciousness.id
-	self._playerOf[consciousness.id] = player
+	local id = consciousness.id
+	self._consciousnessOf[player] = id
+	self._playerOf[id] = player
+	self.possession:snapshot(id) -- moves a client over from the previous session
 
-	local body = self:spawnHost(Config.startingClass, position, { starting = true })
-	if not body then
-		log(`{player.Name} has no starting body`)
-		return
+	local body = self:spawnHost(Config.startingClass, self._position, { starting = true })
+	if self._consciousnessOf[player] ~= id or player.Parent ~= Players then
+		if body then
+			self:removeBody(body.id) -- left while the rig was loading
+		end
+		return false
 	end
-	if player.Parent ~= Players then
-		(body.handle :: Model):Destroy() -- left while the rig was loading
-		return
+	if body and self.possession:embody(id, body.id) then
+		return true
 	end
-	if not self.possession:embody(consciousness.id, body.id) then
-		log(`{player.Name} could not take the starting body`)
+	log(`{player.Name} has no starting body`)
+	if body then
+		self:removeBody(body.id)
+	end
+	self.possession:fail(id, "StartFailed")
+	return false
+end
+
+function GameSession.phaseOf(self: GameSession, player: Player): string?
+	local consciousnessId = self._consciousnessOf[player]
+	local control = consciousnessId and self.possession:control(consciousnessId)
+	return if control then control.phase else nil
+end
+
+function GameSession.tell(self: GameSession, player: Player, event: { [string]: any })
+	local consciousnessId = self._consciousnessOf[player]
+	if consciousnessId then
+		self.possession:tell(consciousnessId, event)
 	end
 end
 
@@ -432,6 +486,7 @@ function GameSession.removeBody(self: GameSession, bodyId: string)
 	if body then
 		local model = body.handle :: Model
 		self.possession:bodyLost(bodyId, "Removed")
+		self.stats:forgetBody(bodyId)
 		model:Destroy()
 	end
 end
@@ -449,6 +504,21 @@ function GameSession.clearNpcs(self: GameSession)
 	end
 end
 
+-- Gives up on a session that could not be set up: every player's run fails and the arena
+-- is emptied, but the session still answers its players until it is replaced.
+function GameSession.abort(self: GameSession, cause: string)
+	if self:isOver() then
+		return
+	end
+	self._aborted = true
+	for id in table.clone(self._playerOf) do
+		self.possession:fail(id, cause)
+	end
+	for _, body in self.registry:all() do
+		self:removeBody(body.id)
+	end
+end
+
 function GameSession.close(self: GameSession)
 	if self._closed then
 		return
@@ -457,8 +527,18 @@ function GameSession.close(self: GameSession)
 	for _, connection in self._connections do
 		connection:Disconnect()
 	end
-	self.possession:close()
+	table.clear(self._connections)
+	-- The rigs must go even if an engine call on the way fails.
+	local ok, err = pcall(function()
+		self.possession:close()
+	end)
+	if not ok then
+		log(`session close: {err}`)
+	end
 	self._hosts:Destroy()
+	table.clear(self._playerOf)
+	table.clear(self._consciousnessOf)
+	self.onDamage, self.onEvent = nil, nil
 end
 
 return GameSession

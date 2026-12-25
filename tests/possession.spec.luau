@@ -231,11 +231,11 @@ test("pending transfers go stale", function()
 	target = w.body(3)
 	id = begin()
 	w.service:bodyLost(a.id, "Dead")
-	equal(who.phase, "Disembodied", "source death ends control")
-	equal(w.events[#w.events].type, "ControlLost", "client is told")
+	equal(who.phase, "Emergency", "source death ends control")
+	equal(w.events[#w.events].type, "EmergencyStarted", "client is told")
 	rejected(w, w.service:commit(id), "UnknownTransfer")
 	w.wait(10)
-	rejected(w, w.service:request(who.id, w.ask(who, target)), "NotEmbodied")
+	rejected(w, w.service:request(who.id, w.ask(who, target)), "EmergencyActive")
 	expect(target.controller.kind == "AI", "target untouched")
 end)
 
@@ -293,7 +293,7 @@ test("bodies lost during the engine step", function()
 		end
 	end
 	equal(w.service:request(who.id, w.ask(who, b)).code, "TransferFailed", "both sides fail")
-	equal(who.phase, "Disembodied", "no body is invented")
+	equal(who.phase, "Emergency", "no body is invented")
 	equal(w.registry:bodyOf(who.id), nil, "no control remains")
 end)
 
@@ -344,7 +344,8 @@ test("recovery is bounded", function()
 		w.service:reconcile()
 	end
 	equal(attempts, Config.possession.recoveryAttempts, "attempts are limited")
-	expect(who.phase == "Faulted" and a.controller.kind == "AI", "stays fail-closed")
+	expect(who.phase == "Failed" and a.controller.kind == "AI", "then the run ends")
+	equal(w.events[#w.events].failure.cause, "LinkLost", "with its own cause")
 	w.checkOwnership("gave up")
 end)
 

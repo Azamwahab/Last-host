@@ -30,7 +30,7 @@ expect(
 	"replaced characters are not destroyed"
 )
 local remotes = find(game:GetService("ReplicatedStorage"), "LastHostRemotes"):GetChildren()
-expect(#remotes == 5, "only the possession and combat remotes exist")
+expect(#remotes == 6, "only the possession, combat and restart remotes exist")
 
 local health = find(game:GetService("StarterPlayer"), "StarterCharacterScripts", "Health")
 expect(health.ClassName == "Script", "default health regeneration is replaced")
@@ -49,7 +49,7 @@ expect(countDevTest(game) == 0, "main build has no test tools")
 local testPlace = roblox.deserializePlace(fs.readFile(testPath))
 expect(countDevTest(testPlace) == 3, "test build has the server and client test tools")
 expect(
-	#find(testPlace:GetService("ReplicatedStorage"), "LastHostRemotes"):GetChildren() == 5,
+	#find(testPlace:GetService("ReplicatedStorage"), "LastHostRemotes"):GetChildren() == 6,
 	"test build adds no remotes"
 )
 

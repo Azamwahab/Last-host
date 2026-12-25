@@ -44,6 +44,8 @@ function ConfigValidator.validate(config: any): { string }
 				"queryBurst",
 				"queriesPerSecond",
 				"recoveryAttempts",
+				"emergencyWindow",
+				"emergencyRange",
 			}
 		do
 			check(isPositive(possession[key]), `possession.{key} must be a positive number`)
@@ -65,6 +67,10 @@ function ConfigValidator.validate(config: any): { string }
 				"requestTimeout",
 				"syncRetry",
 				"idleSyncRetry",
+				"emergencySyncRetry",
+				"emergencyRequestTimeout",
+				"deathSyncDelay",
+				"restartTimeout",
 				"mismatchGrace",
 				"transitionDuration",
 				"transitionWait",
@@ -72,6 +78,15 @@ function ConfigValidator.validate(config: any): { string }
 			}
 		do
 			check(isPositive(control[key]), `control.{key} must be a positive number`)
+		end
+	end
+
+	local run = config.run
+	if type(run) ~= "table" then
+		table.insert(errors, "run must be a table")
+	else
+		for _, key in { "restartInterval", "startTimeout", "contributionShare" } do
+			check(isPositive(run[key]), `run.{key} must be a positive number`)
 		end
 	end
 

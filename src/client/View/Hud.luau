@@ -20,6 +20,7 @@ export type Callbacks = {
 	fireUp: () -> (),
 	reload: () -> (),
 	switch: () -> (),
+	restart: () -> (),
 }
 
 local Hud = {}
@@ -42,6 +43,22 @@ type WeaponCard = {
 	bar: Frame,
 	fill: Frame,
 }
+type AlertCard = {
+	frame: Frame,
+	title: TextLabel,
+	detail: TextLabel,
+	countdown: TextLabel,
+	bar: Frame,
+	fill: Frame,
+}
+type FailureCard = {
+	frame: Frame,
+	title: TextLabel,
+	cause: TextLabel,
+	rows: { { name: TextLabel, value: TextLabel } },
+	status: TextLabel,
+	restart: TextButton,
+}
 type Crosshair = { root: Frame, ticks: { Frame }, marker: TextLabel }
 type Fields = {
 	gui: ScreenGui,
@@ -57,6 +74,8 @@ type Fields = {
 	_cycle: TextButton,
 	_cancel: TextButton,
 	_hint: TextLabel,
+	_alert: AlertCard,
+	_failure: FailureCard,
 }
 export type Hud = typeof(setmetatable({} :: Fields, Hud))
 
@@ -158,6 +177,66 @@ local function weaponCard(parent: Instance): WeaponCard
 	}
 end
 
+local function outlined(frame: Frame, color: Color3)
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = color
+	stroke.Thickness = 2
+	stroke.Parent = frame
+end
+
+-- Danger is carried by a red frame, the "!" and the number. The world stays unfiltered, so
+-- cyan candidates keep their contrast.
+local function alertCard(parent: Instance): AlertCard
+	local frame = panel(parent)
+	frame.BackgroundTransparency = 0.1
+	frame.Visible = false
+	outlined(frame, DANGER)
+	local bar = Instance.new("Frame")
+	bar.BackgroundColor3 = Color3.new(0, 0, 0)
+	bar.BackgroundTransparency = 0.5
+	bar.BorderSizePixel = 0
+	bar.Parent = frame
+	local fill = Instance.new("Frame")
+	fill.BorderSizePixel = 0
+	fill.BackgroundColor3 = DANGER
+	fill.Parent = bar
+	local countdown = label(frame, true)
+	countdown.TextXAlignment = Enum.TextXAlignment.Right
+	return {
+		frame = frame,
+		title = label(frame, true),
+		detail = label(frame, false),
+		countdown = countdown,
+		bar = bar,
+		fill = fill,
+	}
+end
+
+local function failureCard(parent: Instance, onRestart: () -> ()): FailureCard
+	local frame = panel(parent)
+	frame.BackgroundTransparency = 0.08
+	frame.Visible = false
+	outlined(frame, DANGER)
+	local title = label(frame, true)
+	local cause = label(frame, false)
+	local status = label(frame, false)
+	status.TextColor3 = AMBER
+	for _, text in { title, cause, status } do
+		text.TextXAlignment = Enum.TextXAlignment.Center
+	end
+	local rows = {}
+	for index = 1, 3 do
+		local value = label(frame, true)
+		value.TextXAlignment = Enum.TextXAlignment.Right
+		rows[index] = { name = label(frame, false), value = value }
+	end
+	local restart = button(parent, "RESTART", onRestart)
+	restart.Visible = false
+	restart.ZIndex = 2
+	restart.Modal = true -- frees a locked mouse while the panel is open
+	return { frame = frame, title = title, cause = cause, rows = rows, status = status, restart = restart }
+end
+
 -- The crosshair follows the aim point, so it ignores insets and covers the whole screen.
 local function crosshair(parent: Instance): Crosshair
 	local gui = Instance.new("ScreenGui")
@@ -245,6 +324,8 @@ function Hud.new(parent: Instance, callbacks: Callbacks): Hud
 			_cycle = button(gui, "NEXT", callbacks.cycle),
 			_cancel = button(gui, "✕", callbacks.cancel),
 			_hint = hint,
+			_alert = alertCard(gui),
+			_failure = failureCard(gui, callbacks.restart),
 		} :: Fields,
 		Hud
 	)
@@ -313,6 +394,68 @@ local function drawWeapon(target: WeaponCard, data: HudModel.Weapon?, rect: Layo
 	target.fill.Size = UDim2.fromScale(data.reloadFraction, 1)
 end
 
+local function drawAlert(target: AlertCard, data: HudModel.Emergency?, rect: Layout.Rect, scale: number)
+	target.frame.Visible = data ~= nil
+	if not data then
+		return
+	end
+	place(target.frame, rect)
+	local function s(value: number): number
+		return math.floor(value * scale)
+	end
+	local pad = s(10)
+	local width = rect.w - pad * 2
+	local textW = math.floor(width * 0.65)
+	target.title.Position = UDim2.fromOffset(pad, s(6))
+	target.title.Size = UDim2.fromOffset(textW, s(22))
+	target.title.TextSize = s(18)
+	target.title.Text = data.title
+	target.detail.Position = UDim2.fromOffset(pad, s(28))
+	target.detail.Size = UDim2.fromOffset(textW, s(18))
+	target.detail.TextSize = s(14)
+	target.detail.Text = data.detail
+	target.countdown.Position = UDim2.fromOffset(pad + textW, s(6))
+	target.countdown.Size = UDim2.fromOffset(width - textW, s(40))
+	target.countdown.TextSize = s(36)
+	target.countdown.Text = data.countdown
+	target.bar.Position = UDim2.fromOffset(pad, s(51))
+	target.bar.Size = UDim2.fromOffset(width, math.max(3, s(6)))
+	target.fill.Size = UDim2.fromScale(data.fraction, 1)
+end
+
+local function drawFailure(target: FailureCard, data: HudModel.FailurePanel?, layout: Layout.Layout)
+	target.frame.Visible = data ~= nil
+	target.restart.Visible = data ~= nil
+	if not data then
+		return
+	end
+	local rect, scale = layout.failure, layout.scale
+	place(target.frame, rect)
+	local pad = math.floor(20 * scale)
+	local width = rect.w - pad * 2
+	local function row(object: TextLabel, y: number, height: number, size: number, text: string)
+		object.Position = UDim2.fromOffset(pad, math.floor(y * scale))
+		object.Size = UDim2.fromOffset(width, math.floor(height * scale))
+		object.TextSize = math.floor(size * scale)
+		object.Text = text
+	end
+	row(target.title, 14, 32, 26, data.title)
+	row(target.cause, 48, 20, 15, data.cause)
+	for index, entry in target.rows do
+		local stat = data.stats[index]
+		local y = 80 + (index - 1) * 26
+		row(entry.name, y, 22, 16, if stat then stat.label else "")
+		row(entry.value, y, 22, 18, if stat then stat.value else "")
+	end
+	row(target.status, 164, 20, 14, data.status)
+	place(target.restart, layout.restart)
+	target.restart.Text = data.button
+	target.restart.TextSize = math.floor(18 * scale)
+	target.restart.Active = not data.busy
+	target.restart.AutoButtonColor = not data.busy
+	target.restart.TextTransparency = if data.busy then 0.45 else 0
+end
+
 local function drawCrosshair(target: Crosshair, model: HudModel.Model, viewportHeight: number)
 	-- Gap matches the weapon's spread at the current field of view.
 	local camera = workspace.CurrentCamera
@@ -350,6 +493,9 @@ function Hud.render(self: Hud, model: HudModel.Model, layout: Layout.Layout, isT
 	)
 	drawWeapon(self._weapon, model.weapon, layout.equipment, scale)
 	drawCrosshair(self._crosshair, model, self.gui.AbsoluteSize.Y)
+	drawAlert(self._alert, model.emergency, layout.emergency, scale)
+	drawFailure(self._failure, model.failure, layout)
+	self._possess.Visible = model.failure == nil
 
 	local armed = isTouch and model.weapon ~= nil
 	local combatButtons: { { any } } = {
@@ -383,6 +529,8 @@ function Hud.render(self: Hud, model: HudModel.Model, layout: Layout.Layout, isT
 		control.TextSize = math.floor(14 * scale)
 		place(control, pair[2] :: Layout.Rect)
 	end
+
+	self._cancel.Text = model.cancelLabel
 
 	self._hint.Visible = model.hint ~= ""
 	self._hint.Text = model.hint

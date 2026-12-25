@@ -42,6 +42,7 @@ local requestRemote = remotes:WaitForChild(Protocol.requestName) :: RemoteEvent
 local queryRemote = remotes:WaitForChild(Protocol.queryName) :: RemoteEvent
 local eventRemote = remotes:WaitForChild(Protocol.eventName) :: RemoteEvent
 local combatRequest = remotes:WaitForChild(CombatProtocol.requestName) :: RemoteEvent
+local restartRemote = remotes:WaitForChild(Protocol.restartName) :: RemoteEvent
 local combatEvent = remotes:WaitForChild(CombatProtocol.eventName) :: RemoteEvent
 
 local function hostsFolder(): Instance?
@@ -59,7 +60,8 @@ local function findModel(bodyId: string): Model?
 end
 
 local presentation = Config.presentation
-local cameraController = CameraController.new(CameraTransition.new(Config.control), presentation, findModel)
+local cameraController =
+	CameraController.new(CameraTransition.new(Config.control), presentation, findModel, hostsFolder)
 local highlights = Highlights.new()
 local movement = Movement.new(presentation.animations)
 local npcView = NpcView.new(presentation.animations, Config.npcPresentation, {
@@ -80,6 +82,9 @@ controller = PossessionClient.new({
 	sendQuery = function(payload)
 		queryRemote:FireServer(payload)
 	end,
+	sendRestart = function(payload)
+		restartRemote:FireServer(payload)
+	end,
 	notify = function(notification)
 		if notification.kind == "transferStarted" then
 			cameraController:hold()
@@ -94,8 +99,11 @@ controller = PossessionClient.new({
 					highlights:pulse(findModel(previous), findModel(bodyId))
 				end
 			else
-				cameraController:cancel()
+				cameraController:anchor(nil)
 			end
+		elseif notification.kind == "disembodied" then
+			local at = notification.anchor
+			cameraController:anchor(if at then Vector3.new(at.x, at.y, at.z) else nil)
 		end
 	end,
 })
@@ -233,6 +241,10 @@ local function reload()
 	combat:reload()
 	render()
 end
+local function restart()
+	controller:restart()
+	render()
+end
 local function switch()
 	syncCombat()
 	combat:switchWeapon()
@@ -247,16 +259,21 @@ hud = Hud.new(player:WaitForChild("PlayerGui"), {
 	fireUp = fireUp,
 	reload = reload,
 	switch = switch,
+	restart = restart,
 })
 
+local turnedTo: string? = nil
 -- Only the server-approved targets are tested, and only while targeting is open.
 local function updateCandidates()
 	local targeting = controller.state.targeting
 	local camera = workspace.CurrentCamera
 	local hosts = hostsFolder()
 	if not targeting.open or not camera or not hosts then
+		turnedTo = nil
 		return
 	end
+	local emergency = controller.state.phase == "Emergency"
+	local offScreen: { [string]: Vector3 } = {}
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = { hosts }
@@ -276,6 +293,9 @@ local function updateCandidates()
 					visible = visible or workspace:Raycast(eye, part.Position - eye, params) == nil
 				end
 			end
+			if not onScreen then
+				offScreen[bodyId] = torso.Position
+			end
 			local offset = torso.Position - eye
 			table.insert(candidates, {
 				id = bodyId,
@@ -285,14 +305,27 @@ local function updateCandidates()
 			})
 		end
 	end
-	controller:setCandidates(Targeting.rank(candidates, targeting.selectedId))
+	controller:setCandidates(Targeting.rank(candidates, targeting.selectedId, emergency))
+	-- There is no time to search for a host behind the camera, so look at it once.
+	local selected = targeting.selectedId
+	if emergency and selected and selected ~= turnedTo and offScreen[selected] then
+		turnedTo = selected
+		cameraController:turnToward(offScreen[selected], GuiService.ReducedMotionEnabled)
+	end
 end
 
 function render()
 	local state = controller.state
-	local view = HudModel.build(state, controller:cooldownRemaining(), combat:display(), isTouch)
+	local view = HudModel.build(
+		state,
+		controller:cooldownRemaining(),
+		combat:display(),
+		isTouch,
+		controller:emergencyRemaining()
+	)
 	local size = hud.gui.AbsoluteSize
-	hud:render(view, Layout.compute(size.X, size.Y, isTouch), isTouch)
+	local emergency = view.emergency ~= nil
+	hud:render(view, Layout.compute(size.X, size.Y, isTouch, emergency), isTouch)
 
 	local models: { Model } = {}
 	for _, bodyId in state.targeting.order do
@@ -302,12 +335,13 @@ function render()
 		end
 	end
 	local selected = state.targeting.selectedId
-	highlights:show(models, if selected then findModel(selected) else nil)
+	highlights:show(models, if selected then findModel(selected) else nil, emergency)
 end
 
 eventRemote.OnClientEvent:Connect(function(event: any)
 	controller:handle(event)
 	syncCombat()
+	updateCandidates()
 	render()
 end)
 combatEvent.OnClientEvent:Connect(function(event: any)
@@ -331,6 +365,7 @@ Input.connect({
 	fireUp = fireUp,
 	reload = reload,
 	switch = switch,
+	restart = restart,
 	deviceChanged = function(touch)
 		isTouch = touch
 		render()
@@ -356,8 +391,9 @@ RunService.Heartbeat:Connect(function(delta)
 	faceAim(controlledModel())
 
 	local display = combat:display()
-	local aiming = controlledModel() ~= nil
-		and (controller.state.targeting.open or (display ~= nil and display.weapon ~= nil))
+	local targeting = controller.state.targeting.open
+	local aiming = (targeting and controller.state.phase == "Emergency")
+		or (controlledModel() ~= nil and (targeting or (display ~= nil and display.weapon ~= nil)))
 	hud:setAim(if aiming then screenAim() else nil)
 	-- On desktop the crosshair is the pointer. Restore the icon when there is no crosshair.
 	local hide = aiming and not isTouch
@@ -372,7 +408,11 @@ RunService.Heartbeat:Connect(function(delta)
 	end
 	elapsed = 0
 	local character = player.Character
-	controller:update(if character then character:GetAttribute(Protocol.bodyIdAttribute) :: string? else nil)
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	controller:update(
+		if character then character:GetAttribute(Protocol.bodyIdAttribute) :: string? else nil,
+		controlledModel() ~= nil and humanoid ~= nil and humanoid.Health <= 0
+	)
 	updateCandidates()
 	-- NPC animation first: it releases the body this player just took.
 	npcView:update(hostsFolder(), player.Character, GuiService.ReducedMotionEnabled)

@@ -5,6 +5,7 @@ local CombatService = require("../src/server/Core/CombatService")
 local Config = require("../src/shared/Config")
 local HostRegistry = require("../src/server/Core/HostRegistry")
 local PossessionService = require("../src/server/Core/PossessionService")
+local RunStats = require("../src/server/Core/RunStats")
 local Vitals = require("../src/server/Core/Vitals")
 
 local World = {}
@@ -56,7 +57,19 @@ function World.new(sessionId: string?)
 	}, function(message)
 		table.insert(world.logs, message)
 	end)
+	world.stats = RunStats.new({
+		registry = registry,
+		factionOf = function(classId)
+			local class = Config.hostClasses[classId]
+			return class and class.faction
+		end,
+		contributionShare = Config.run.contributionShare,
+		now = function()
+			return world.time
+		end,
+	})
 	world.service = PossessionService.new({
+		stats = world.stats,
 		registry = registry,
 		handoff = world.handoff,
 		engine = {
@@ -67,6 +80,19 @@ function World.new(sessionId: string?)
 				return if a.handle.x and b.handle.x then math.abs(a.handle.x - b.handle.x) else nil
 			end,
 			hasLineOfSight = function(_, target)
+				return not target.handle.occluded
+			end,
+			anchor = function(body)
+				if world.onAnchor then
+					world.onAnchor(body)
+				end
+				local x = body.handle.x
+				return if x then { root = { x = x, y = 0, z = 0 }, eye = { x = x, y = 1.5, z = 0 } } else nil
+			end,
+			distanceFrom = function(anchor, target)
+				return if target.handle.x then math.abs(anchor.root.x - target.handle.x) else nil
+			end,
+			hasLineOfSightFrom = function(_, target)
 				return not target.handle.occluded
 			end,
 			attach = function(id, body)
@@ -198,6 +224,7 @@ function World.new(sessionId: string?)
 		end,
 		onDamage = function(report)
 			table.insert(world.reports, report)
+			world.stats:damaged(report)
 			if world.director then
 				world.director:damaged(report.attackerId, report.targetId, report.applied)
 			end
@@ -283,6 +310,18 @@ function World.new(sessionId: string?)
 			sourceBodyId = if source then source.id else "none",
 			targetBodyId = target.id,
 		}
+		for key, value in overrides or {} do
+			request[key] = value
+		end
+		return request
+	end
+	-- A rescue request as a well-behaved client would send it.
+	function world.askRescue(who: any, target: any, overrides: any?): any
+		local emergency = who.emergency
+		local request = world.ask(who, target, {
+			sourceBodyId = if emergency then emergency.bodyId else "none",
+			emergencyId = if emergency then emergency.id else "S:E0",
+		})
 		for key, value in overrides or {} do
 			request[key] = value
 		end

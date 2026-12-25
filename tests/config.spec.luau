@@ -42,6 +42,12 @@ rejects(function(c)
 	c.possession.cooldown = -1
 end, "negative cooldown rejected")
 rejects(function(c)
+	c.possession.emergencyWindow = 0
+end, "emergency without time rejected")
+rejects(function(c)
+	c.run = nil
+end, "missing run settings rejected")
+rejects(function(c)
 	c.startingClass = "Missing"
 end, "unknown starting class rejected")
 rejects(function(c)

@@ -4,6 +4,9 @@
 	case and stationary infected targets, with AI frozen. Encounter: the live fight the
 	main build runs. Shooting uses the ordinary request path. The one extra remote is
 	created here at run time, so it cannot exist in the main build.
+
+	A restart replaces the session, so commands always look up the current one. The mode
+	survives a restart. Survival cases kill the player's host the way damage would.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -173,6 +176,63 @@ local function toggleBarricade()
 	print("[DevTest] barricade placed")
 end
 
+local mode = "Fixtures"
+
+local function startEncounter(session: any): boolean
+	session.ai:setEnabled(true)
+	return (require :: any)(ServerScriptService.LastHostServer.Encounter).start(session)
+end
+
+local function kill(body: any)
+	local humanoid = body and (body.handle :: Model):FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		humanoid.Health = 0
+		print(`[DevTest] killed {short(body.id)}`)
+	else
+		print("[DevTest] nobody to kill")
+	end
+end
+
+-- Takes every AI human out of play except the listed fixture slots. Z restores them.
+local function disableHosts(session: any, keep: { number })
+	for _, body in session.registry:all() do
+		local slot = (body.handle :: Model):GetAttribute("TestSlot")
+		if body.controller.kind == "AI" and not isInfected(body) and not table.find(keep, slot :: any) then
+			session.handoff:revoke(body.id)
+			session.registry:markUnavailable(body.id, "Disabled")
+		end
+	end
+end
+
+-- Fails and restarts the run five times while rigs of the old one are still loading.
+local function restartCycles(lifecycle: any, player: Player)
+	for cycle = 1, 5 do
+		local session = lifecycle.session
+		task.spawn(startEncounter, session) -- still running when the session is replaced
+		task.wait(0.1)
+		session.possession:fail(session._consciousnessOf[player], "EmergencyExpired")
+		task.wait(0.6)
+		local first = lifecycle:request(player, { sessionId = session.id })
+		local second = lifecycle:request(player, { sessionId = session.id })
+		local deadline = os.clock() + 60
+		while lifecycle:state() == "Starting" and os.clock() < deadline do
+			task.wait(0.1)
+		end
+		task.wait(2) -- time for anything stale to show up
+		local folders, rigs = 0, 0
+		for _, child in workspace:GetChildren() do
+			if child.Name == "Hosts" then
+				folders += 1
+				rigs += #child:GetChildren()
+			end
+		end
+		print(
+			`[DevTest] restart {cycle}: {first or "accepted"}, repeat {second or "ACCEPTED TWICE"},`
+				.. ` state={lifecycle:state()} folders={folders} rigs={rigs} bodies={#lifecycle.session.registry:all()}`
+		)
+	end
+end
+
 local rebuilding = false
 -- Spawning yields, so a second key press must not start a second set.
 local function rebuild(build: () -> ())
@@ -187,18 +247,69 @@ local function rebuild(build: () -> ())
 	end
 end
 
-local COMMANDS: { [string]: (session: any, markers: Instance) -> () } = {
+local COMMANDS: { [string]: (session: any, markers: Instance, lifecycle: any, player: Player) -> () } = {
+	KillPlayer = function(session)
+		kill(playerBody(session))
+	end,
+	KillPlayerOnCooldown = function(session, _, _, player)
+		local who = session.possession._consciousnesses[session._consciousnessOf[player]]
+		who.cooldownEndsAt = os.clock() + 6
+		kill(playerBody(session))
+	end,
+	KillPlayerAlone = function(session)
+		disableHosts(session, {})
+		kill(playerBody(session))
+	end,
+	KillPlayerUnreachable = function(session)
+		disableHosts(session, { 2, 3 }) -- only the far and the walled-off host remain
+		kill(playerBody(session))
+	end,
+	KillPlayerThenHost = function(session)
+		local you = playerBody(session)
+		local target = you
+			and nearest(session, you, function(body)
+				return body.controller.kind == "AI" and not isInfected(body)
+			end)
+		kill(you)
+		task.wait(1.2)
+		kill(target)
+	end,
+	DuplicateDeaths = function(session)
+		local you = playerBody(session)
+		kill(you)
+		if you then
+			for _ = 1, 5 do
+				task.wait(0.4)
+				session.possession:bodyLost(you.id, "Dead")
+			end
+			print("[DevTest] five more death reports sent; the countdown must not have moved")
+		end
+	end,
+	FailNextAttach = function(session)
+		local engine = session.possession._deps.engine
+		local attach = engine.attach
+		engine.attach = function()
+			engine.attach = attach
+			error("DevTest: ownership refused once")
+		end
+		kill(playerBody(session))
+	end,
+	RestartCycles = function(_, _, lifecycle, player)
+		rebuild(function()
+			restartCycles(lifecycle, player)
+		end)
+	end,
 	Encounter = function(session)
 		rebuild(function()
-			local encounter = (require :: any)(ServerScriptService.LastHostServer.Encounter)
+			mode = "Encounter"
 			session:clearNpcs()
-			session.ai:setEnabled(true)
-			encounter.start(session)
+			startEncounter(session)
 			print("[DevTest] encounter started")
 		end)
 	end,
 	Fixtures = function(session, markers)
 		rebuild(function()
+			mode = "Fixtures"
 			session.ai:setEnabled(false)
 			session:clearNpcs()
 			spawnFixtures(session, markers)
@@ -217,9 +328,7 @@ local COMMANDS: { [string]: (session: any, markers: Instance) -> () } = {
 				return body.controller.kind == "AI"
 			end)
 		if victim then
-			local humanoid = (victim.handle :: Model):FindFirstChildOfClass("Humanoid") :: Humanoid
-			humanoid.Health = 0
-			print(`[DevTest] killed {short(victim.id)}`)
+			kill(victim)
 		end
 	end,
 	EmptyMagazine = function(session)
@@ -288,14 +397,17 @@ local COMMANDS: { [string]: (session: any, markers: Instance) -> () } = {
 	end,
 }
 
-function DevTest.start(session: any, markers: Instance)
+-- Fills one session. Called for the first run and after every restart. Yields.
+function DevTest.populate(session: any, markers: Instance): boolean
 	assert(RunService:IsStudio(), "DevTest must not run outside Studio")
 
 	session.onEvent = function(_, event)
 		if event.type == "Snapshot" or event.type == "Targets" then
 			return
 		end
-		print(`[DevTest] {event.type} {event.code or ""} request={event.requestId or "-"}`)
+		print(
+			`[DevTest] {event.type} {event.code or ""} request={event.requestId or "-"} phase={event.phase}`
+		)
 		if event.type ~= "TransferRejected" then
 			dump(session)
 		end
@@ -307,19 +419,31 @@ function DevTest.start(session: any, markers: Instance)
 		)
 	end
 
+	if mode == "Encounter" then
+		return startEncounter(session)
+	end
+	session.ai:setEnabled(false) -- fixtures stay still until the encounter is started
+	spawnFixtures(session, markers)
+	print(`[DevTest] fixtures ready, session {session.id:sub(1, 8)}`)
+	return true
+end
+
+-- Once per server.
+function DevTest.install(lifecycle: any, markers: Instance)
 	local remote = Instance.new("RemoteEvent")
 	remote.Name = REMOTE_NAME
-	remote.OnServerEvent:Connect(function(_, command: any)
+	remote.OnServerEvent:Connect(function(player: Player, command: any)
 		local run = if type(command) == "string" then COMMANDS[command] else nil
-		if run then
-			run(session, markers)
+		if run and lifecycle.session then
+			run(lifecycle.session, markers, lifecycle, player)
 		end
 	end)
 	remote.Parent = ReplicatedStorage
-
-	session.ai:setEnabled(false) -- fixtures stay still until the encounter is started
-	spawnFixtures(session, markers)
 	print("[DevTest] ready: 1-5 possess, 0 start, P replay, B burst, N targets, H J K attacks")
+	print(
+		"[DevTest] survival: 6 die, 7 on cooldown, 8 alone, 9 unreachable, - target dies, = repeated deaths"
+	)
+	print("[DevTest] survival: [ ownership refused once, ] late request, ; five restarts")
 	print("[DevTest] AI: M encounter, Z fixtures, T freeze, G barricade, L kill, Y empty, U drain, F status")
 end
 

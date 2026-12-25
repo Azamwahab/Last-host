@@ -445,7 +445,10 @@ test("one health pathway", function()
 	end
 	w.vitals:observe(officer.id, 0)
 	equal(officer.state.health, 0, "death")
-	expect(w.events[#w.events].type == "ControlLost" and w.registry:bodyOf(who.id) == nil, "control ends")
+	expect(
+		w.events[#w.events].type == "EmergencyStarted" and w.registry:bodyOf(who.id) == nil,
+		"control ends"
+	)
 	equal(code(w.act(who, "Fire", officer)), "NotEmbodied", "the dead cannot shoot")
 end)
 
@@ -493,6 +496,7 @@ local function linked(): any
 		sendRequest = function(payload)
 			table.insert(link.up, { "possess", table.clone(payload) })
 		end,
+		sendRestart = function() end,
 		sendQuery = function(payload)
 			table.insert(link.up, { "query", table.clone(payload) })
 		end,

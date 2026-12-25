@@ -4,7 +4,7 @@
 
 local Config = {
 	projectName = "LAST HOST",
-	candidateId = "P2-AI-01",
+	candidateId = "P2-SURVIVAL-01",
 	-- Confirmed creator decision: standard R15 humans and regular infected.
 	requiredRig = "R15",
 	-- Isolated test fixture: no DataStores, products or live services.
@@ -21,6 +21,16 @@ local Config = {
 		queryBurst = 6, -- sync and eligibility queries
 		queriesPerSecond = 4,
 		recoveryAttempts = 3, -- after a failed rollback
+		-- Provisional: one window per controlled-body death, no charge limit.
+		emergencyWindow = 3, -- seconds, decided by the server alone
+		emergencyRange = 100, -- studs from where the host died; line of sight is always required
+	},
+
+	-- One playable run of the fixed encounter.
+	run = {
+		restartInterval = 0.5, -- seconds between restart requests from one player
+		startTimeout = 45, -- a run that has not loaded by then fails instead of hanging
+		contributionShare = 0.25, -- of max health a player must deal for credit, unless they land the kill
 	},
 
 	-- Client behavior, in seconds. The server enforces nothing here.
@@ -30,6 +40,10 @@ local Config = {
 		requestTimeout = 3,
 		syncRetry = 1,
 		idleSyncRetry = 3, -- while no body is controlled
+		emergencySyncRetry = 1, -- while disembodied after a death
+		emergencyRequestTimeout = 1,
+		deathSyncDelay = 0.5, -- the host looks dead but the server has said nothing
+		restartTimeout = 8,
 		mismatchGrace = 1.5, -- character and confirmed body may differ this long
 		transitionDuration = 0.6,
 		transitionWait = 2, -- for the new body to replicate
@@ -42,6 +56,7 @@ local Config = {
 		shoulderOffset = 1.75,
 		minZoom = 6,
 		maxZoom = 16,
+		turnDuration = 0.25, -- emergency view turning to an off-screen candidate
 		-- Roblox default R15 animations, see ASSET_MANIFEST.md.
 		animations = {
 			idle = "rbxassetid://507766388",

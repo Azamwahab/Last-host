@@ -1,5 +1,5 @@
 --!strict
--- Validates config and the fixture, then runs one session for this server.
+-- Validates config and the fixture, then runs one session at a time for this server.
 
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
@@ -11,6 +11,8 @@ local Config = require(shared:WaitForChild("Config"))
 local ConfigValidator = require(shared:WaitForChild("ConfigValidator"))
 local Encounter = require("./Encounter")
 local GameSession = require("./GameSession")
+local PossessionProtocol = require(shared:WaitForChild("PossessionProtocol"))
+local RunLifecycle = require("./Core/RunLifecycle")
 
 local errors = ConfigValidator.validate(Config)
 assert(#errors == 0, "[LastHost] invalid config: " .. table.concat(errors, "; "))
@@ -31,28 +33,69 @@ end
 local SPAWN_HEIGHT = 3.5
 local spawnPosition = spawnPad.Position + Vector3.new(0, SPAWN_HEIGHT, 0)
 
-local session = GameSession.new(HttpService:GenerateGUID(false))
+local LIFECYCLE_INTERVAL = 1
 
 -- DevTest exists only in places built from test.project.json, and runs only in Studio.
-local devTest = script.Parent and script.Parent:FindFirstChild("DevTest")
-if devTest and devTest:IsA("ModuleScript") and Config.isTestFixture and RunService:IsStudio() then
-	task.spawn((require :: any)(devTest).start, session, markers)
-else
-	task.spawn(Encounter.start, session)
+local devTest: any = nil
+local devModule = script.Parent and script.Parent:FindFirstChild("DevTest")
+if devModule and devModule:IsA("ModuleScript") and Config.isTestFixture and RunService:IsStudio() then
+	devTest = (require :: any)(devModule)
 end
 
+local lifecycle = RunLifecycle.new({
+	settings = Config.run,
+	open = function()
+		local session = GameSession.new(HttpService:GenerateGUID(false), spawnPosition)
+		session.ai:setEnabled(false) -- nobody hunts a player who is still loading
+		return session :: any
+	end,
+	populate = function(session)
+		return if devTest then devTest.populate(session, markers) else Encounter.start(session)
+	end,
+	ready = function(session)
+		if not devTest then
+			session.ai:setEnabled(true)
+		end
+	end,
+	spawn = function(step)
+		task.spawn(step)
+	end,
+	now = os.clock,
+	log = function(message)
+		warn(`[LastHost] {message}`)
+	end,
+})
+
+-- Connected once for the server's lifetime; sessions come and go behind it.
+local remotes = ReplicatedStorage:WaitForChild(PossessionProtocol.folderName)
+local restartRemote = remotes:WaitForChild(PossessionProtocol.restartName) :: RemoteEvent
+restartRemote.OnServerEvent:Connect(function(player: Player, payload: any)
+	lifecycle:request(player, payload)
+end)
+
+if devTest then
+	devTest.install(lifecycle, markers)
+end
+lifecycle:start()
+
 local function onPlayerAdded(player: Player)
-	session:addPlayer(player, spawnPosition)
+	lifecycle:addPlayer(player)
 end
 Players.PlayerAdded:Connect(onPlayerAdded)
 Players.PlayerRemoving:Connect(function(player)
-	session:removePlayer(player)
+	lifecycle:removePlayer(player)
 end)
 for _, player in Players:GetPlayers() do
 	task.spawn(onPlayerAdded, player)
 end
+task.spawn(function()
+	while lifecycle:state() ~= "Closed" do
+		task.wait(LIFECYCLE_INTERVAL)
+		lifecycle:update()
+	end
+end)
 game:BindToClose(function()
-	session:close()
+	lifecycle:close()
 end)
 
 print(`[LastHost] server ready: {Config.candidateId}`)

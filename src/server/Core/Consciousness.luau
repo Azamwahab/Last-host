@@ -7,6 +7,23 @@ export type Phase =
 	| "Active"
 	| "Committing" -- inside the non-yielding commit step
 	| "Faulted" -- recovery failed; controls nothing until a bounded retry succeeds
+	| "Emergency" -- the controlled body died; another may be possessed until the deadline
+	| "Failed" -- the run is over for this consciousness; only a new session follows
+
+export type Vec = { x: number, y: number, z: number }
+
+-- Where the server saw a host die. Plain values, so it outlives the rig.
+export type Anchor = { root: Vec, eye: Vec }
+
+export type Emergency = {
+	id: string,
+	bodyId: string, -- the dead body
+	endsAt: number, -- set once, never moved
+	anchor: Anchor,
+}
+
+export type Failure =
+	{ cause: string, survivedSeconds: number, possessions: number, infectedDefeated: number }
 
 export type Consciousness = {
 	id: string,
@@ -27,6 +44,8 @@ export type Consciousness = {
 	pendingTransferId: string?,
 	-- Set while Faulted: the body to try to restore, and attempts made.
 	recovery: { bodyId: string, attempts: number }?,
+	emergency: Emergency?,
+	failure: Failure?,
 }
 
 local Consciousness = {}
@@ -55,6 +74,8 @@ function Consciousness.new(
 		revision = 0,
 		pendingTransferId = nil,
 		recovery = nil,
+		emergency = nil,
+		failure = nil,
 	}
 end
 

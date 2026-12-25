@@ -15,6 +15,7 @@ export type Handlers = {
 	fireUp: () -> (),
 	reload: () -> (),
 	switch: () -> (),
+	restart: () -> (),
 	deviceChanged: (isTouch: boolean) -> (),
 }
 
@@ -56,6 +57,8 @@ function Input.connect(handlers: Handlers)
 			handlers.cycle()
 		elseif input.KeyCode == Enum.KeyCode.X then
 			handlers.cancel()
+		elseif input.KeyCode == Enum.KeyCode.Return then
+			handlers.restart()
 		end
 	end)
 

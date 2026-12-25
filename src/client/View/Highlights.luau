@@ -49,15 +49,23 @@ local function destroy(entry: Entry)
 	entry.marker:Destroy()
 end
 
-function Highlights.show(self: Highlights, models: { Model }, selected: Model?)
+-- urgent makes candidates stand out more, for the few seconds of an emergency.
+function Highlights.show(self: Highlights, models: { Model }, selected: Model?, urgent: boolean?)
 	local wanted: { [Model]: boolean } = {}
 	for _, model in models do
 		wanted[model] = true
 		local entry = self._entries[model] or create(model)
 		self._entries[model] = entry
 		local isSelected = model == selected
-		entry.highlight.FillTransparency = if isSelected then 0.7 else 1
-		entry.highlight.OutlineTransparency = if isSelected then 0 else 0.4
+		if urgent then
+			entry.highlight.FillTransparency = if isSelected then 0.4 else 0.8
+			entry.highlight.OutlineTransparency = 0
+		else
+			entry.highlight.FillTransparency = if isSelected then 0.7 else 1
+			entry.highlight.OutlineTransparency = if isSelected then 0 else 0.4
+		end
+		local size = if urgent then 44 else 28
+		entry.marker.Size = UDim2.fromOffset(size, size)
 		entry.marker.Enabled = isSelected
 	end
 	for model, entry in table.clone(self._entries) do

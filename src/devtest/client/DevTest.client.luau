@@ -42,16 +42,30 @@ local COMMAND_KEYS = {
 	[Enum.KeyCode.Y] = "EmptyMagazine",
 	[Enum.KeyCode.U] = "DrainAmmo",
 	[Enum.KeyCode.F] = "AIStatus",
+	[Enum.KeyCode.Six] = "KillPlayer",
+	[Enum.KeyCode.Seven] = "KillPlayerOnCooldown",
+	[Enum.KeyCode.Eight] = "KillPlayerAlone",
+	[Enum.KeyCode.Nine] = "KillPlayerUnreachable",
+	[Enum.KeyCode.Minus] = "KillPlayerThenHost",
+	[Enum.KeyCode.Equals] = "DuplicateDeaths",
+	[Enum.KeyCode.LeftBracket] = "FailNextAttach",
+	[Enum.KeyCode.Semicolon] = "RestartCycles",
 }
 local BURST_SIZE = 10
 
 local startingBodyId: string? = nil
+local startingSession: string? = nil
+local lastEmergency: { [string]: any }? = nil
 
 eventRemote.OnClientEvent:Connect(function(event: any)
 	if event.type == "Targets" or event.type == "Snapshot" then
 		return
 	end
+	if event.sessionId ~= startingSession then
+		startingSession, startingBodyId = event.sessionId, nil
+	end
 	startingBodyId = startingBodyId or event.bodyId
+	lastEmergency = event.emergency or lastEmergency
 	print(`[DevTest client] {event.type} {event.code or ""} body={event.bodyId or "none"}`)
 end)
 
@@ -74,6 +88,27 @@ local function request(targetId: string?)
 	if not controller:requestTarget(targetId) then
 		print("[DevTest client] not sent: transfer pending, cooling down or no body")
 	end
+end
+
+-- A well-formed emergency request sent whether or not one is running, which the server
+-- must refuse once the window has closed.
+local function lateRequest()
+	local controller = ControllerHandle.controller
+	local target = bodyIdForSlot(1)
+	local emergency = lastEmergency
+	if not controller or not emergency or not target then
+		print("[DevTest client] no earlier emergency or no target")
+		return
+	end
+	local requestId = controller._nextRequestId
+	controller._nextRequestId += 1
+	requestRemote:FireServer({
+		requestId = requestId,
+		sessionId = controller.state.sessionId,
+		sourceBodyId = emergency.bodyId,
+		targetBodyId = target,
+		emergencyId = emergency.id,
+	})
 end
 
 local function resend(times: number)
@@ -100,6 +135,8 @@ UserInputService.InputBegan:Connect(function(input, processed)
 	elseif COMMAND_KEYS[input.KeyCode] then
 		local remote = ReplicatedStorage:WaitForChild("LastHostDevTest") :: RemoteEvent
 		remote:FireServer(COMMAND_KEYS[input.KeyCode])
+	elseif input.KeyCode == Enum.KeyCode.RightBracket then
+		lateRequest()
 	elseif input.KeyCode == Enum.KeyCode.P then
 		resend(1)
 	elseif input.KeyCode == Enum.KeyCode.B then

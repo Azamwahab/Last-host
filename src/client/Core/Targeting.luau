@@ -13,10 +13,12 @@ local Targeting = {}
 -- The current selection is favored slightly so it does not flicker between hosts.
 local STICKINESS = math.rad(3)
 
-function Targeting.rank(candidates: { Candidate }, currentId: string?): { string }
+-- includeHidden keeps hosts the camera cannot see, after every one it can. An emergency
+-- uses it: the server judges sight from the dead host, not from the camera.
+function Targeting.rank(candidates: { Candidate }, currentId: string?, includeHidden: boolean?): { string }
 	local visible: { Candidate } = {}
 	for _, candidate in candidates do
-		if candidate.visible then
+		if candidate.visible or includeHidden then
 			table.insert(visible, candidate)
 		end
 	end
@@ -24,6 +26,9 @@ function Targeting.rank(candidates: { Candidate }, currentId: string?): { string
 		return candidate.angle - (if candidate.id == currentId then STICKINESS else 0)
 	end
 	table.sort(visible, function(a: Candidate, b: Candidate)
+		if a.visible ~= b.visible then
+			return a.visible
+		end
 		local left, right = score(a), score(b)
 		if left ~= right then
 			return left < right

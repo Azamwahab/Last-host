@@ -19,7 +19,7 @@ end
 
 -- A client with hand-written server messages.
 local function lone(): any
-	local rig: any = { time = 100, requests = {}, queries = {}, notes = {} }
+	local rig: any = { time = 100, requests = {}, queries = {}, restarts = {}, notes = {} }
 	rig.client = PossessionClient.new({
 		settings = Config.control,
 		now = function()
@@ -30,6 +30,9 @@ local function lone(): any
 		end,
 		sendQuery = function(payload)
 			table.insert(rig.queries, payload)
+		end,
+		sendRestart = function(payload)
+			table.insert(rig.restarts, payload)
 		end,
 		notify = function(note)
 			table.insert(rig.notes, note)
@@ -100,6 +103,7 @@ local function linked(): any
 		sendQuery = function(payload)
 			table.insert(link.up, { "query", table.clone(payload) })
 		end,
+		sendRestart = function() end,
 		notify = function(note)
 			table.insert(link.notes, note)
 		end,
