@@ -1,28 +1,25 @@
 # Current handoff — LAST HOST
-25 Dec 2026 (UTC) · v1.2 · P2-VISUAL-01 candidate, awaiting creator review.
+25 Dec 2026 (UTC) · v1.2 · P2-PROTOTYPE-REVIEW-01 candidate. **P0–P2: CLOUD IMPLEMENTATION COMPLETE / STUDIO-PENDING.**
 
-**Candidate:** `Azamwahab/Last-host`, branch `claude/kind-darwin-ps9lxv`, source commit `acd7369`. Baseline: P2 survival `b9d6a0d`, provisionally accepted by the creator. `main` untouched.
+**Candidate:** `Azamwahab/Last-host`, branch `claude/kind-darwin-ps9lxv`, source commit `38fe5fe`. Baseline: P2 visual `acd7369`, provisionally accepted for continued development. `main` untouched.
 
-**Contents:** a fixed city slice with an enterable police station (two floors and roof), convenience store and market passage; environment descriptors; 56 infected with separate rig and AI limits; AI for floors, stairs and glass; 17 R15 looks; three weapon models; blue-hour lighting; two visual tiers; stress presets. See `MAP_DESIGN.md` §3, `TECHNICAL_ARCHITECTURE.md` (Infected population), `CHARACTER_ART.md` §6 and `ASSET_MANIFEST.md`.
+**Contents:** everything of the P2 visual slice, plus a five-minute mission with results and restart, a start gate that waits for the client, infected that walk toward gunfire along streets, circling attackers, camera-aware spawning, a first check on player positions, and more light in dark places. See `TECHNICAL_ARCHITECTURE.md` (Mission, Infected population, Required before public testing) and `MAP_DESIGN.md` §3.
 
-**Places:** `LastHost.rbxlx` (city), `LastHost-Test.rbxlx` (technical arena, eight Walkers, all earlier test keys), `LastHost-UrbanTest.rbxlx` (city with test keys).
+**Places:** `LastHost.rbxlx` (city), `LastHost-Test.rbxlx` (technical arena, eight Walkers, test keys), `LastHost-UrbanTest.rbxlx` (city with test keys and stress presets). Hashes are in `PROJECT_INDEX.md`.
 
-**Checks passed:** StyLua, Selene, Luau type analysis, generated map up to date, three Rojo builds and 12 test files, including 7 arena and 5 city server scenarios with immediate and deferred signals, and a grid check that every marker, floor and exit of the map is connected. All engine behavior is simulated.
+**Checks passed:** StyLua, Selene, Luau type analysis, generated map up to date, three reproducible Rojo builds and 14 test files. All engine behaviour in them is simulated.
 
-**Not verified:** everything in Studio and on a phone. In particular, nobody has seen this map, these looks or this lighting in Roblox, and no infected has climbed these stairs.
+**Not verified:** everything in Studio and on a phone. Largest unknowns: infected on stairs (F2), rig setup (A2), transfer in the engine (B1, B2), frame rate with 40 rigs (H4).
 
 **Provisional decisions:**
-- Map 160 × 172 studs, 12 deeper than proposed. 8 survivors: the original four plus four inside or beside the landmarks.
-- 40 rigs, 24 with full AI, at most 5 attackers per target.
-- Waiting infected do not move until a player or gunfire is near.
-- Touch-only devices start on the Low visual tier.
+- Rescues are counted apart from possessions. Survivors left includes the player's own host.
+- A client that has started but does not report within 30 s starts anyway; one that has sent nothing is waited for.
+- Infected without a rig that are indoors or upstairs do not migrate.
+- Hosts whose position is doubted cannot possess; nobody is moved back.
 
-**Unresolved risks:**
-- **Required before public testing:** server-side movement validation. A client that fakes its movement can still choose where it dies and from where it possesses.
-- Never run in the engine across six tasks; defects in rig setup, ownership, movement or pathfinding would affect everything built on them.
-- 40 rigs may be too many for the target phone. Limits are configuration, not measurements.
-- Buildings, outfits and weapons are native parts. They need approved textures, clothing, faces, animations and sounds to reach the intended quality. Candidates with real IDs are in `ASSET_MANIFEST.md`; none is approved or imported.
+**Blockers:**
+- **Before P3:** a Studio run of `PENDING_STUDIO_TESTS.md` A–F, fixes, and creator approval of gameplay and visuals.
+- **Before public testing:** complete server-side movement validation. The current guard does not see walking through walls, slow cheating or shots from a faked position.
+- Clothing, faces, infected animations and footsteps have no candidate; sounds and models await approval in `ASSET_MANIFEST.md`.
 
-**Next:** creator reviews, then runs `PENDING_STUDIO_TESTS.md` from D1, with the city checklists V, L and H. Proposed next task P2-PROTOTYPE-01 (repeatable five-minute encounter), not authorized.
-
-**Cloud gate:** no P3 before actual Studio tests, fixes and creator gameplay/visual approval. No merge or publish without authorization.
+**Next:** creator-directed Roblox Studio testing, starting at A1, and the corrections it calls for. No P3, merge or publishing without authorization.

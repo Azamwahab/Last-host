@@ -1,4 +1,17 @@
 # Changelog
+## 2026-12-25 — P2-PROTOTYPE-REVIEW-01 (`38fe5fe`)
+- The city now has an objective: survive the outbreak for five minutes, or defeat every infected. A result panel follows, with a clean restart after winning or losing.
+- Nothing is awarded while a rescue is open. A rescue at 0:00 has to succeed first.
+- Clock and infected start only when the player's client reports that it sees and controls its host, in each run anew.
+- Infected waiting far away walk along streets toward gunfire. They appear only where neither the player's head nor a third-person camera could see them, and never on top of somebody.
+- Infected that find all five attack places taken circle their target instead of standing in line.
+- The server no longer judges possession or a rescue from a position the host could not have walked to. Full movement validation is still open.
+- Rescues are counted apart from possessions, and time before the start no longer counts as survived.
+- Eight more lamps at dark streets, the station yard and the fire stair; slightly brighter ambient light.
+- Studio test plan rewritten as one ordered list, A to I.
+- Fixed: infected could start before the player's rig had arrived, and at once after a restart.
+- Simulated tests and builds pass; Studio checks pending.
+
 ## 2026-12-25 — P2-VISUAL-01 (`acd7369`)
 - The main build now plays in a fixed city slice: enterable police station with two floors and roof, convenience store, market passage, streets, alleys and blue-hour lighting.
 - 56 infected inhabit it from the start, with separate limits for rigs, full AI and waiting records. Cleared places stay cleared.

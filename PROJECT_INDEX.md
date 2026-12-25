@@ -1,17 +1,17 @@
 # LAST HOST — Project index
-Current design baseline: v1.2 (25 Dec 2026; skill-pack addition). Status: P1 possession and P2 combat, NPC AI, survival and urban slice BUILD-VERIFIED with simulated tests; everything in-engine STUDIO-PENDING.
+Current design baseline: v1.2 (25 Dec 2026; skill-pack addition). Status: **P0–P2 CLOUD IMPLEMENTATION COMPLETE / STUDIO-PENDING.** Simulated tests and builds pass; nothing has been run in Roblox.
 
 | Item | Current state |
 |---|---|
-| Active task | P2-VISUAL-01 complete in cloud; stopped for creator review. No later task authorized |
+| Active task | P2-PROTOTYPE-REVIEW-01 complete in cloud; stopped. Next: creator-directed Studio testing and corrections. No P3 task authorized |
 | Cloud scope | P0–P2 only, one approved package at a time |
-| Source repository/branch/commit | `Azamwahab/Last-host` (private), branch `claude/kind-darwin-ps9lxv`, source candidate `acd7369` |
-| Place/build artifacts | `build/LastHost.rbxlx` (SHA-256 `ef0aa7d396d8286383a9997fe84aec0d8ea2113a403d2839177f63be461ce501`), arena test place `build/LastHost-Test.rbxlx` (`0c12a5b1c9e8c878d924625b9842aa6eac427844d240200c69f04f4f08aa8fd2`) and city test place `build/LastHost-UrbanTest.rbxlx` (`641712e11b2c0907f9f9d84ae8f40a1820876f7ca3b51cd816384351e2852be9`); ignored by Git, reproducible with `scripts/verify.sh` |
-| Accepted implementation baseline | P0 `9ad21f5`, P1 `60c54d2` and `25bc0b2`, P2 combat `0bba519`, P2 AI `23bf14b`, P2 survival `b9d6a0d`, provisionally accepted for cloud work (Studio pending). P2-VISUAL not yet accepted |
+| Source repository/branch/commit | `Azamwahab/Last-host` (private), branch `claude/kind-darwin-ps9lxv`, source candidate `38fe5fe` |
+| Place/build artifacts | `build/LastHost.rbxlx` (SHA-256 `1c583bdf547e04f0d0c123ae81dab097dc1165b8795d73cfddbd718bb44cf7a6`), arena test place `build/LastHost-Test.rbxlx` (`98410694adef6d8ce8b71934b04d2046cb28dbd14eae90495af3b88b067d3176`) and city test place `build/LastHost-UrbanTest.rbxlx` (`c0a6bd2e86268683c73bc40a6418e920aca9179e020c17e737cf8946ebde66a9`); ignored by Git, reproducible with `scripts/verify.sh` |
+| Accepted implementation baseline | P0 `9ad21f5`, P1 `60c54d2` and `25bc0b2`, P2 combat `0bba519`, P2 AI `23bf14b`, P2 survival `b9d6a0d`, P2 visual `acd7369`, provisionally accepted for cloud work (Studio pending). The current candidate is not yet accepted |
 | Studio | Not available in cloud; engine checks pending |
 | Physical device | Redmi Note 12 Pro 4G, no measurements |
-| Asset intake | No imported models, textures or sounds; candidates await approval in `ASSET_MANIFEST.md`. Five Roblox default animation IDs, provisionally retained |
-| Next gate | Creator review and Studio run of the P0–P2 checklists. Full P0–P2 engine/visual gate before P3 |
+| Asset intake | No imported models, textures or sounds; shortlist awaits approval in `ASSET_MANIFEST.md`. Five Roblox default animation IDs, provisionally retained |
+| Next gate | Studio run of `PENDING_STUDIO_TESTS.md`, A to I. Full P0–P2 engine/visual gate before P3 |
 
 ## Authoritative files
 | File | Responsibility |

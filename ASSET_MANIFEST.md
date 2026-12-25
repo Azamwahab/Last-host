@@ -56,17 +56,39 @@ Models by `Roblox` (user 1). Script counts are the store's own:
 
 Kenney's Car Kit page states CC0, but its models would have to be uploaded to Roblox by the creator. Poly Pizza, and later Kenney, refused automated requests. No clothing, face or infected animation was searched for in depth; those gaps remain open.
 
+### Shortlist for approval (P2-PROTOTYPE-REVIEW-01)
+A selection from the candidates above, most useful first; no new search was made. Page of each: `https://create.roblox.com/store/asset/<ID>`. **Approve by ID.** Nothing is imported until then.
+
+Known for all: listed free on the Creator Store, read on 25 December 2026. Not known: exact licence text, whether this experience may play them, length, loudness and quality. Nobody has heard or opened them.
+
+| Priority | Need | ID and name | Creator | Intended use | Check before approval |
+|---|---|---|---|---|---|
+| 1 | Zombie appearance | **No candidate** | – | Shirt, trousers and face for infected | Needs creator-supplied or newly searched items; the code already accepts their IDs (`Appearance.clothing`) |
+| 2 | Movement animation | `507766388` idle, `507777826` walk, `507767714` run, `507765000` jump, `507767968` fall | Roblox | Already in use, provisional | That they play in this experience |
+| 2 | Infected walk and attack, reload, death | **No candidate** | – | Replace the slowed walk, coded arm raise and missing clips | Best made in Studio's Animation Editor |
+| 3 | Pistol | `9117402631` Pistol Single Shots 5 | ProSoundEffects | One shot | Contains single shots that can be cut |
+| 3 | Rifle | `9113198012` Assault Rifle 1 | ProSoundEffects | One shot, 8 a second | No long tail |
+| 3 | Shotgun | `9112912106` 12 Gauge Shotgun 1 | ProSoundEffects | One shot | – |
+| 3 | Reload | `9113104176` Ammo Magazine 1 | ProSoundEffects | All weapons | Fits 1.4 s |
+| 3 | Infected voice, bite | `9113989593` Creature Vocals 1; `9113502506` Body Hits 8 | ProSoundEffects | Groan nearby; impact | Not comical, not gory |
+| 4 | Possession | `9116411685` Magic Swoosh Fast Zooming Pass Bys 18 | ProSoundEffects | Transfer, 0.6 s | Short enough |
+| 4 | Emergency | `9112775629` Eerie Presence 2 | ProSoundEffects | During the 3 s window | Starts at once |
+| 5 | Police car | `6418230807` | Roblox | Replace the angular patrol car | Remove its 14 scripts; 18,969 triangles |
+| 5 | Rifle mesh | `4842207161` Auto Rifle | Roblox | Replace the part-built rifle | Remove its 48 scripts |
+
+Footsteps have no candidate. The building packs wait for P4. Native outfits, flat faces and part-built cars and weapons are placeholders, not approved final assets.
+
 ### Measured static complexity
 From `lune run tests/environment.spec --report` and the source; not a performance result.
 
 | Measure | Value |
 |---|---|
-| Map instances / base parts | 3,806 / 3,387 |
-| Colliding parts / invisible parts | 450 / 192 |
+| Map instances / base parts | 3,923 / 3,488 |
+| Colliding parts / invisible parts | 450 / 278 |
 | Parts that cast shadows | 370 |
 | Partly transparent parts | 45 |
-| Models / kit models placed | 245 / 194 |
-| Lamps / casting shadows | 55 / 2 |
+| Models / kit models placed | 252 / 194 |
+| Lamps / casting shadows | 63 / 2 |
 | Sign surfaces | 46 |
 | Parts hidden on the Low tier | 499 |
 | Outfit parts per rig, on top of the R15 body | infected 7–10, civilian 5–7, soldier 9–10, officer 14–17 |

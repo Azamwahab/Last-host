@@ -58,10 +58,11 @@ See `visual_references/04_slice_plan.png` (schematic not final geometry). The fi
 | `Entrances` | `Building`, `Kind`, `Width`, `Ground` | Every way in, out and up |
 | `Floors` | `Building`, `Level`, `Rooftop` | Accessible levels |
 | `NavPoints` | none | Known open spots; survivors flee to them |
+| `Routes` | `Links`: names of neighbours, listed at one end | 86 ends of straight street segments on the ground, the only ways an infected without a rig may move |
 
 **Collision rules.** Walls, floors and large props collide and block rays. Glass and rails collide but let rays pass. Small details do neither. Stairs are drawn as steps over one smooth hidden ramp. Tops of vehicles and shelves carry a `KeepOff` navigation modifier. Kit models have a `Kind` attribute, a base pivot and −Z as their front.
 
-`tests/environment.spec.luau` measures the slice (add `--report` for the numbers in `ASSET_MANIFEST.md`) and shows on a grid that every marker, floor and exit is connected. That is not Roblox pathfinding.
+`tests/environment.spec.luau` measures the slice (add `--report` for the numbers in `ASSET_MANIFEST.md`) and shows on a grid that every marker, floor and exit is connected, that a body fits along every route segment, and that every entrance and route end has a working lamp in reach. That is not Roblox pathfinding.
 
 ## 4. Environment recipes
 | Module | Required silhouette / details | Collision / navigation |

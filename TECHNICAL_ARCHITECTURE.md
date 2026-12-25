@@ -3,7 +3,7 @@
 | Source | Role |
 |---|---|
 | `src/shared` | `Config`, `ConfigValidator`, `PossessionProtocol`, `CombatProtocol` (network contracts); `Appearance`, `WeaponModels` (looks as data) |
-| `src/server/Core` | Pure logic without Roblox APIs: `HostRegistry`, `Consciousness`, `AIHandoff`, `PossessionService`, `CombatService`, `DamageRules`, `Vitals`, `RigLookup`, `RunStats`, `RunLifecycle`, `Population` |
+| `src/server/Core` | Pure logic without Roblox APIs: `HostRegistry`, `Consciousness`, `AIHandoff`, `PossessionService`, `CombatService`, `DamageRules`, `Vitals`, `RigLookup`, `RunStats`, `RunLifecycle`, `Mission`, `MovementGuard`, `Population`, `Streets`, `Migration` |
 | `src/server/Core/AI` | Pure NPC logic: `Director`, `Tiers`, `HumanBrain`, `WalkerBrain`, `Navigator`, `Vec`, `Types` |
 | `src/server/Engine` | `RobloxBodies`, `RobloxCombat`, `RobloxAI` (engine adapters), `HostFactory` (R15 rigs) |
 | `src/server/Environment` | Reads whichever map the place contains into one plain description |
@@ -43,8 +43,8 @@ Rojo projects over the same source; keep their common settings identical:
 `request` runs both steps back to back today. P1-CONTROL-01 can place a transition or streaming wait between them.
 
 ## Client contract and controller
-Defined in `src/shared/PossessionProtocol.luau`. Four remotes: `RequestPossession`, `QueryPossession` (`Sync`, `Targets`; separate rate limit), `RequestRestart` and `PossessionEvent`.
-- Control events raise `revision`; `Snapshot` and `Targets` do not. Each event carries phase, controlled body summary and cooldown, so the newest one is sufficient.
+Defined in `src/shared/PossessionProtocol.luau`. Four remotes: `RequestPossession`, `QueryPossession` (`Sync`, `Targets`, `Ready`; separate rate limit), `RequestRestart` and `PossessionEvent`.
+- Control events raise `revision`; `Snapshot`, `Targets` and `Mission` do not. Each event carries mission, phase, controlled body summary and cooldown, so the newest one is sufficient.
 - The client syncs on start, while it has no body, after a timeout, a revision gap or a stale-sequence rejection, and when its character differs from the confirmed body for 1.5 s.
 - `Targets` is a server dry run of the same checks; the client only filters it by camera visibility and orders it by aim. The request is validated again.
 - One request in flight; a 3 s timeout releases input. `ControllerHandle` shares the single request sequence with the Studio test keys.
@@ -57,11 +57,20 @@ Defined in `src/shared/PossessionProtocol.luau`. Four remotes: `RequestPossessio
 - **Failed commit:** the target returns to AI and the same emergency continues with its original deadline. If the character cannot be cleared, the run fails. Nothing gives a dead body back.
 - **Client:** targeting opens by itself and preselects the best host, visible ones first. The countdown is an estimate that can only shrink; the server decides expiry. The camera orbits a local anchor, not the corpse.
 
+## Mission
+`Mission` holds the temporary five-minute objective of one session: `Waiting → Running → Completed | Failed`, each reached once.
+- **Start:** `GameSession.begin` starts the clock and the infected together, see *Starting* below. Neither can start alone or twice.
+- **Order, every 0.1 s:** expired rescues, combat, then the mission. Deaths arrive as signals and are applied at once.
+- **Completed** when the time is up or every infected record is dead, but only while somebody controls a living host and nobody is dying, in a rescue or being recovered. A host that is dead in the engine but not yet reported counts as dying. So a rescue at 0:00 must succeed first, and an expired one fails the run.
+- **Early win:** counts records, not rigs; one that waits without a rig still counts as alive.
+- **On completion** the AI and the population stop, players are released once with their result, and nothing can fail them any more. A player who failed earlier keeps that result.
+- **Client:** counts down from the last `remaining` it received (at least every 10 s) and decides nothing.
+
 ## Run lifecycle
-- **Failure:** `Failed` is final for a consciousness and is announced once with `RunStats`: time from first control to failure, committed possessions, and infected the player killed or took at least 25% of the health from while in direct control. AI kills never count. Nothing is stored.
-- **Restart:** `RunLifecycle` accepts a request only from the first player, in the current session, when every player has failed; it is rate-limited, and a repeat names a session that no longer exists. It opens a new `GameSession` before closing the old one, so a failure to open leaves the old one answering.
+- **Results:** `Failed` and `Completed` are final for a consciousness and are announced once with `RunStats`: time survived since the mission began, possessions, rescues (counted apart), living humans, and infected the player killed or took at least 25% of the health from while in direct control. AI kills never count. Nothing is stored.
+- **Restart:** `RunLifecycle` accepts a request only from the first player, in the current session, when every player has failed or completed; it is rate-limited, and a repeat names a session that no longer exists. It opens a new `GameSession` before closing the old one, so a failure to open leaves the old one answering.
 - **Closing:** disconnects remotes, revokes leases, clears characters, drops records and destroys the session's `Hosts` folder. Loops, rig creation and path results of an old session find it closed and do nothing; late rigs are destroyed.
-- **Starting:** AI is held until everyone near the player has a rig, the player controls a body and their client has sent its first message, or for at most 12 s after they take control. A start without infected or a player body, or longer than 45 s, fails with `StartFailed` and can be retried.
+- **Starting:** AI and clock are held until everyone near the player has a rig, the player controls a body and their client reports `Ready` for this session: place loaded, host rig present with a root. A client that runs but never reports is given 30 s. A client that has sent nothing is waited for, with a warning. A report from an earlier session does not count. A start without infected or a player body, or longer than 45 s, fails with `StartFailed` and can be retried.
 - **Map:** static. A restart replaces the session, its `Hosts` folder and its population records; it never touches the map.
 - **Client:** adopts a new session from its first snapshot and ignores the old one from then on.
 
@@ -82,7 +91,7 @@ Defined in `src/shared/PossessionProtocol.luau`. Four remotes: `RequestPossessio
 - **Navigation:** `Navigator` walks straight when a swept box is clear, otherwise requests a path (3 running, 2 new per update). Every new or cancelled route has a new token; a result also needs a current lease. Replans on a goal moved 8 studs or no progress; gives up after 3 failures and ignores that target for 6 s. Waiting up to 6 s for a route is not counted as being stuck. A goal on another floor (more than 2.5 studs up or down) is never walked to in a straight line, and a straight walk needs floor under it all the way.
 - **Walkers:** score visible humans, attackers and gunfire by distance, recent damage and noise; switch only for a 25% better score. Player and AI humans are scored alike. Bites go through `meleeAsAI`, which rechecks target, range, sight, reach and cadence.
 - **Survivors:** use `fireAsAI`, `reloadAsAI` and `equipAsAI` with the body's own ammunition; fire only when the first thing hit would be the target.
-- **Crowds:** collision group `LastHostHosts` does not collide with itself; steering pushes agents apart, using a grid so that cost follows local density. At most 5 infected (8 in the arena) wind up against one target at a time.
+- **Crowds:** collision group `LastHostHosts` does not collide with itself; steering pushes agents apart, using a grid so that cost follows local density. At most 5 infected (8 in the arena) wind up against one target at a time. The others move round it on a ring of 5.5 studs, alternating sides, and take a place as soon as one is free.
 - **Fleeing:** a survivor without a clear way out runs to one of the map's `NavPoints` within 70 studs, also on another floor.
 - **Cleanup:** dead bodies leave after 20 s or beyond 10, except while they are a player's character.
 - **Client:** the server sets `AIControlled` and `AIPhase` attributes. `NpcView` animates up to 24 nearby AI rigs (14 on the Low tier), never the player's character, and shows the wind-up. `NpcShot` events carry presentation only, at most 20 a second.
@@ -94,21 +103,27 @@ The city's infected are records first and rigs second. `Population` owns the rec
 |---|---|---|---|
 | Full | yes | Decides every 0.4 s, moves every update | 24 |
 | Reduced | yes | Same rules and attacks; decides every 1.2 s, steers every 0.3 s, plans routes every 4 s | the rest of 40 rigs |
-| Dormant | no | Keeps ID, look, health, place, facing and damage credit; cannot be seen, hit or counted | 56 records in all |
+| Dormant | no | Keeps ID, look, health and damage credit; may walk along streets toward gunfire; cannot be seen, hit or counted | 56 records in all |
 | Dead | no | Final; nothing replaces it | – |
 
 - **Full or Reduced** (`Tiers`): decided every 0.5 s by distance to the nearest player. Fighting counts as 60 studs nearer, and a newcomer must be 15 studs better to take a place.
-- **Rig or record:** a record gets a rig within 130 studs of a player or recent gunfire, nearest first, at most 3 per 0.5 s, and never in a player's sight. A rig is given up beyond 150 studs, or for a record at least 40 studs nearer, but not in its first 8 s, in sight, or while fighting.
+- **Rig or record:** a record gets a rig within 130 studs of a player, recent gunfire or a human hurt in the last 5 s, nearest first, at most 3 per 0.5 s, and never in a player's sight or within 2.5 studs of somebody. One that is walking to a disturbance counts as 25 studs nearer.
+- **Sight** is judged from the player's head and six places a third-person camera can take around it (16 studs, shortened by walls). The real camera is not known to the server and not asked for.
+- **Migration:** a record without a rig walks at 8 studs/s toward gunfire within 170 studs for 25 s. It moves only along the map's `Routes` segments, whose shortest ways are computed once per destination. It joins them only if a body could walk to one in a straight line on its own level (`RobloxAI.canWalk`). It changes nothing but place and facing, keeps 45 studs from players and 4 from the one ahead, and never steps into sight. A rig is given up beyond 150 studs, or for a record at least 40 studs nearer, but not in its first 8 s, in sight, or while fighting.
 - **Late answers:** a rig that arrives after its session or record has moved on is removed. A failed rig is retried after 5 s, then later each time.
 - **Limits** apply to rigs being made as well. Only a stress preset can raise them, for its session and with a warning in Output.
 - **Rig cost:** each look is built once and then cloned.
-- **Deferred:** waiting infected do not move, so a horde cannot walk in from beyond the limits; no shared group routes; no scripted hordes; distant rigs still use Humanoids.
+- **Limits of migration:** infected waiting indoors or upstairs stay there until they get a rig; there are no routes through buildings except the market passage; no scripted hordes; distant rigs still use Humanoids.
 
 ## Failure handling
 Each engine call in a rollback runs independently. If the source cannot be restored, nobody controls anything (`Faulted`, character cleared) and `reconcile()` retries up to three times, then the run fails with `LinkLost`. If the source died meanwhile, an emergency starts instead. A body whose physics cannot be returned to the server is disabled until a retry succeeds.
 
 ## Required before public testing
-Server-side movement validation (speed, teleport, noclip) for client-owned bodies, so range and line of sight cannot be beaten with a faked position. Not implemented.
+**Movement validation remains a mandatory blocker.** Clients own the physics of their host.
+
+A first part exists: `MovementGuard` follows each controlled body and believes a position only if it could be reached at up to 26 studs/s along the ground and 30 upward, with 8 studs of slack and one second of reserve. While a position is not believed, possession is refused (`PositionUnverified`) and a death is judged from the last believed place. It corrects nobody and recovers by itself.
+
+Still open, as its own task (P9 at the latest): walking through walls and floors, speed below the limit, shots and bites from a faked position, flying within the limit, staying in the air, and what to do with an offender. It must not fight possession, stairs, falls or lag, so it needs measurements from Studio first.
 
 ## Engine facts used
 Source: Roblox `creator-docs` at `83b1fed`, read 2026-12-25. Behavior in a running game is unverified.
