@@ -20,3 +20,6 @@ Public repository descriptions and installation documentation checked 25 Decembe
 Official [Roblox Studio Agent Plugin](https://github.com/Roblox/roblox-studio-agent-plugin), [Roblox MCP documentation](https://create.roblox.com/docs/studio/mcp). When PC and Studio are available, use the official setup for the actual Claude Code client (currently upstream describes `/plugin` and search for Roblox Studio), authorize only the dedicated local project and inspect tools/permissions. Requires running Studio and an accessible MCP connection; phone/cloud alone cannot open or test the local place. No installation now.
 
 Claude skill format: [Claude Code documentation](https://code.claude.com/docs/en/skills). Project skills are committed in `.claude/skills/`; disable-model-invocation limits automatic loading. If UI does not expose slash commands, explicit read of selected files is the fallback, not evidence of native discovery.
+
+## P0 review (2026-12-25)
+Document review only; upstream repositories were not fetched or audited and nothing was installed. Suggested shortlist from `nonlooped/roblox-suite`: `roblox-core` and `roblox-networking` before P1; `roblox-rojo` is optional now that the foundation builds. `roblox-npcs` and `roblox-animation` can be reviewed before P2. Run `prompts/REVIEW-OPTIONAL-SKILLS.md` before any approval.

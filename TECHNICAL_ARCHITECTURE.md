@@ -1,8 +1,17 @@
-# LAST HOST — Technical architecture seed
-No source exists in this bundle. Names/layout are proposals; Claude establishes actual minimal structure in P0 and records it. See master §12 for service list and safety contracts.
+# LAST HOST — Technical architecture
+## Actual structure (P0)
+| Source | Place location |
+|---|---|
+| `src/shared` | ReplicatedStorage/LastHostShared (`Config`, `ConfigValidator`) |
+| `src/server` | ServerScriptService/LastHostServer (`Bootstrap`) |
+| `src/client` | StarterPlayerScripts/LastHostClient (`Bootstrap`) |
+| `src/world/TestFixture.model.json` | Workspace/TestFixture |
+| `default.project.json` | Mapping, lighting, StreamingEnabled=false (fixture only; revisit later) |
+
+Other services named below are contracts for later phases and do not exist yet. See master §12.
 
 ## Source-controlled workflow
-Private creator-approved GitHub repository. Suggested Rojo mapping: `src/shared` → ReplicatedStorage/LastHostShared; `src/server` → ServerScriptService/LastHostServer; `src/client` → StarterPlayer/StarterPlayerScripts/LastHostClient; `src/world` or source-controlled model definitions → Workspace/test fixture. Server-only reusable templates in ServerStorage when needed, not prematurely. `default.project.json` and pinned build tool config, README build commands, ignored generated build output/secrets. Use source model representation Rojo supports; do not invent serialization properties. P0 minimal bootstrap/config and geometry only, no empty service forest. Pin actual compatible versions after verifying availability; if network/tool install blocked, record commands/errors, keep build pending. Build candidate `.rbxlx` when available, store as controlled artifact or reproducible local output rather than committing every binary/large file. Git commit and build identifier distinguish source candidates; preserve prior accepted commits. Record exact SHA only from tools. No publishing. During Studio testing use an isolated local copy; if Studio edits occur, reconcile back into source before accepted baseline; never let a sync overwrite approved work silently.
+Git source is authoritative. Tool versions are pinned in `rokit.toml` (Rojo 7.8.1, StyLua 2.7.0, Selene 0.33.0, Lune 0.11.2). Build output is ignored and reproduced with `scripts/verify.sh`; commit plus SHA-256 identify a candidate. No publishing. Test in an isolated local copy and reconcile any Studio edits into source before accepting a baseline.
 
 ## Key contracts (implement at assigned phase)
 | Domain | Invariant |

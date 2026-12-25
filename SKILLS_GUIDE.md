@@ -18,4 +18,6 @@ The 13 project skills are original Markdown reference instructions, not executab
 
 All tasks follow CLAUDE.md's persistent rules. Do not load the management skill on every task if the persistent rules suffice. The external guide is optional, not an installation mandate. Prefer official Roblox docs for current API details. Store vetted skills in Git so cloud sessions can find them; do not depend on personal/global installations. Reopen session if newly committed skills are not discovered. No skill establishes Studio access or validates visuals.
 
+**Installed and file-verified 2026-12-25:** 13 folder/name pairs, descriptions, manual-invocation flag, no extra files, symlinks or executables, referenced documents present. Native slash-command discovery not yet checked.
+
 See `prompts/INSTALL-SKILLS.md` for installation-only task, `EXTERNAL_SKILLS.md` for optional candidates. Installation is separate from implementation and may be combined with P0 only when explicitly requested by the creator.

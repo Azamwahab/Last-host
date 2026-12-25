@@ -1,5 +1,5 @@
 # Testing guidelines — cloud and Studio
-No implementation or test results yet. Keep static/build checks separate from engine and physical verification. Use `PENDING_STUDIO_TESTS.md` for consolidated deferred cases.
+Cloud checks: `scripts/verify.sh` (StyLua check, Selene, `tests/config.spec`, Rojo build, `tests/build.spec` on the built file). Selene uses the minimal `lasthost.yml` std, so it does not validate Roblox API members. No Luau type analysis is run yet. Keep static/build checks separate from engine and physical verification. Use `PENDING_STUDIO_TESTS.md` for consolidated deferred cases.
 
 | Status | Meaning |
 |---|---|

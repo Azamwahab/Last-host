@@ -1,5 +1,5 @@
 # Deferred Roblox Studio verification queue
-All rows **NOT IMPLEMENTED / NOT RUN**. As relevant candidate becomes available, change to STUDIO-PENDING, then actual pass/fail/blocked with build/commit, environment, date, evidence and issue. This is a test plan, not evidence.
+S01–S02 are **STUDIO-PENDING** (build from `2169aaf`, SHA-256 `50af50cd32de…`). S03–S18 are **NOT IMPLEMENTED / NOT RUN**. As relevant candidate becomes available, change to STUDIO-PENDING, then actual pass/fail/blocked with build/commit, environment, date, evidence and issue. This is a test plan, not evidence.
 
 | ID | Phase | Ordinary Studio / device check | Required observation |
 |---|---|---|---|
@@ -23,3 +23,11 @@ All rows **NOT IMPLEMENTED / NOT RUN**. As relevant candidate becomes available,
 | S18 | P2 | Audio directional cues and effects | Readable/clear, not excessive, approved assets only |
 
 Before P3: resolve critical P0–P2 engine defects, obtain creator gameplay and visual acceptance. Document any approved prototype-only exception (physical device unavailable etc.); never mislabel. Later phase checks (seed batches/physical navigation, infection/sync, persistence, purchases, full profiling, multiplayer) added when authorized; master gates retained. No production service testing in local prototype.
+
+## P0 steps (S01, S02)
+1. Open `build/LastHost.rbxlx` in Studio. Work on a local copy; do not publish.
+2. Set Game Settings → Avatar → R15 if the option is available for the local file. The rig type is not stored in source.
+3. Press Play. Expect `server ready` and `client ready` in Output, no errors and no non-R15 warning.
+4. Spawn on the green pad. Walk, jump and rotate the camera around both walls and the low cover; no gaps, snags or falls.
+5. Stop. In Workspace/TestFixture check the floor, walls, cover and five markers; marker parts are translucent and you pass through them.
+6. Report pass/fail with a screenshot and any Output errors.

@@ -1,14 +1,14 @@
 # LAST HOST — Project index
-Current design baseline: v1.2 (25 Dec 2026; skill-pack addition). Status: PRE-PRODUCTION / documentation seed only.
+Current design baseline: v1.2 (25 Dec 2026; skill-pack addition). Status: P0 foundation BUILD-VERIFIED, STUDIO-PENDING, awaiting creator review.
 
 | Item | Current state |
 |---|---|
-| Active task | P0-FOUNDATION-01, authorized once repository confirmed |
+| Active task | P0-FOUNDATION-01 complete in cloud; stopped for creator review. P1 not authorized |
 | Cloud scope | P0–P2 only, one approved package at a time |
-| Source repository/branch/commit | Not supplied; record actual values in P0 |
-| Place/build artifact | None |
-| Accepted implementation baseline | None |
-| Studio | Not available in initial cloud workflow; all engine checks pending |
+| Source repository/branch/commit | `Azamwahab/Last-host` (private), branch `claude/kind-darwin-ps9lxv`, source candidate `2169aaf` (design import `9b43c1a`, start `d4ad470` on `main`) |
+| Place/build artifact | `build/LastHost.rbxlx`, ignored by Git, reproducible with `scripts/verify.sh`; SHA-256 `50af50cd32de4fdab1425c691852d59bdb39612f13a56bb00f129c05cb09e2fc` |
+| Accepted implementation baseline | None until creator approves |
+| Studio | Not available in cloud; engine checks pending |
 | Physical device | Redmi Note 12 Pro 4G, no measurements |
 | Asset intake | No imported/approved assets |
 | Next gate | P0 provisional source/build review; mandatory complete engine/visual P0–P2 gate before P3 |
@@ -31,9 +31,11 @@ Current design baseline: v1.2 (25 Dec 2026; skill-pack addition). Status: PRE-PR
 | `TESTING_GUIDELINES.md`, `PENDING_STUDIO_TESTS.md` | Verification procedure and deferred engine tests |
 | `CHANGELOG.md`, `CURRENT_HANDOFF.md` | Current state and meaningful changes |
 | `prompts/P0-FOUNDATION-01.md` | Only active implementation prompt |
+| `default.project.json`, `src/`, `rokit.toml` | Rojo mapping, Luau source, fixture model, pinned tools |
+| `tests/`, `scripts/verify.sh` | Pure logic and built-file checks; one-command verification |
 | `archive/LAST_HOST_Master_Handoff_v1.0.md` | Unchanged historical baseline; not current operating instructions |
 
 Update actual paths, candidate IDs, status and gate after each task. Do not invent missing details.
 
 ## Skills
-`SKILLS_GUIDE.md` routes 13 bundled custom skills; `EXTERNAL_SKILLS.md` documents optional uninstalled third-party candidates. `prompts/INSTALL-SKILLS.md` is installation-only. No actual repository installation or engine test has been performed.
+`SKILLS_GUIDE.md` routes 13 bundled custom skills; `EXTERNAL_SKILLS.md` documents optional uninstalled third-party candidates. `prompts/INSTALL-SKILLS.md` is installation-only. 13 skills installed in the repository and file-verified in P0. No engine test performed.

@@ -1,17 +1,23 @@
-# LAST HOST — Claude Code Cloud pre-production pack
-**v1.2 · 25 December 2026**
+# LAST HOST
 
-This is a complete planning/reference package, not a Roblox place or playable game. It preserves original gameplay and future roadmap while updating workflow and art direction from the latest creator discussion.
+Roblox zombie possession roguelite. *Your body is disposable. Your consciousness isn't.*
 
-## Start from phone
-1. Create/choose a private GitHub repository for LAST HOST. Confirm it is the dedicated project; never use another game's repo.
-2. Extract this ZIP and add the contents of the `LAST_HOST` folder to repository root (not the ZIP itself). Preserve any existing files; do not overwrite accepted work. Keep supplied reference frames private, for design reference only, not in the built game.
-3. Confirm `.claude/skills/` was uploaded too (hidden folder). Use `prompts/INSTALL-SKILLS.md` for installation-only verification; see `SKILLS_GUIDE.md`. External skills are optional and not installed.
-4. Open Claude Code Cloud, select the repository, choose available Sonnet with medium effort if selectable. If the cloud interface differs use its supported model selector; no exact version assumption.
-5. Paste `prompts/P0-FOUNDATION-01.md` from TASK through STOP (or ask Claude to execute that exact file). Claude reads `CLAUDE.md` and current master once; subsequent prompts use task-relevant docs.
-6. Review actual implementation/build/commit report; send it to the project discussion for next task approval. Do not merge/publish or automatically proceed. If cloud tooling is unavailable, record blocker and keep code recoverable.
+**Status:** P0 foundation only (no gameplay). Current state: `CURRENT_HANDOFF.md`; document map: `PROJECT_INDEX.md`.
 
-## Reading order
-`PROJECT_INDEX.md` → `CURRENT_HANDOFF.md` → full `LAST_HOST_Master_Handoff.md` once → relevant art/technical/testing files. For visuals use `ART_DIRECTION.md`, `MAP_DESIGN.md`, `CHARACTER_ART.md`, `UI_AUDIO_DIRECTION.md` and `visual_references/README.md`. Reference sheets are schematic, not finished game art, textures, or screenshots of LAST HOST. Actual Studio review required.
+## Build and check
+Install the versions in `rokit.toml` with [Rokit](https://github.com/rojo-rbx/rokit) (`rokit install`), or with Cargo:
 
-The exact original master Markdown is in `archive/`. Original PDF and large source videos are not duplicated in this ZIP (the current master supersedes PDF; selected frames included for compact reference). All numerical visual and balance targets are proposals unless explicitly marked confirmed. No implementation or game tests have started.
+```
+cargo install rojo@7.8.1 stylua@2.7.0 selene@0.33.0 lune@0.11.2 --locked
+```
+
+Then run `./scripts/verify.sh`. It writes `build/LastHost.rbxlx`. To build only:
+
+```
+rojo build default.project.json -o build/LastHost.rbxlx
+```
+
+Studio test steps are in `PENDING_STUDIO_TESTS.md`. Do not publish from the test build.
+
+## Rules
+Work follows `CLAUDE.md`: one approved task at a time, P3 locked until Studio verification and creator approval. Keep this repository private; the reference frames are for design only.

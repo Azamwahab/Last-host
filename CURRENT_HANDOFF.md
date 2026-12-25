@@ -1,10 +1,14 @@
 # Current handoff — LAST HOST
-25 Dec 2026 · v1.2 · Pre-production. Creator supplied master v1.0, then selected Claude Code Cloud phone workflow through first prototype, requested combined prompts, prioritized graphics like supplied city reference and standard R15 infected skin variation. All prior gameplay decisions and pending balance remain in current master.
+25 Dec 2026 (UTC) · v1.2 · P0 foundation candidate, awaiting creator review.
 
-**Active:** P0-FOUNDATION-01 only. Private repository must be confirmed; no actual repository, branch, code, place, build or accepted implementation yet. ZIP contains docs and reference images only. Use `prompts/P0-FOUNDATION-01.md`; recommended Sonnet medium if available. Read current master once, then narrow task docs. Initialize real structure/build/neutral fixture and reconcile pre-created doc seeds. No full visual slice until P2. Do not move to P1 without creator approval.
+**Candidate:** `Azamwahab/Last-host`, branch `claude/kind-darwin-ps9lxv`, source commit `2169aaf`. Design import `9b43c1a`; starting commit `d4ad470` (README only). `main` untouched.
 
-**Cloud gate:** P0–P2 source/build work can continue after each provisional acceptance. Keep all Studio checks pending until engine access; no P3 before actual Studio tests, fixes and creator visual/gameplay approval. Highest risks: body/controller integrity, camera/input, navigation, NPC balance, asset access, mobile performance and scope. No fabricated verification or publication.
+**Contents:** Rojo mapping, `Config`/`ConfigValidator`, server and client bootstraps (no gameplay), neutral 112×112 fixture, pinned tools, `scripts/verify.sh`. 13 project skills installed; `development-manager` and `quality-reviewer` applied.
 
-**Next proposed after P0 review:** P1-HOST-01 (not authorized). Record actual candidate, branch/commit, available checks, blockers and decisions in index and changelog; preserve baseline. See roadmap for later package plan.
+**Checks passed:** StyLua check, Selene (minimal local std), 8 config checks, Rojo build (identical across two runs), 94 built-file checks. These are not engine tests.
 
-**Skill pack update:** 13 original manual-invocation skills included under `.claude/skills/`. See `SKILLS_GUIDE.md`, `EXTERNAL_SKILLS.md` and `prompts/INSTALL-SKILLS.md`. This is documentation only; no gameplay or installed external dependencies. P0 status unchanged.
+**Not verified:** anything in Studio (S01, S02), R15 avatar setting, Luau type analysis (no analyzer run), native skill discovery in a new session.
+
+**Next:** creator runs S01/S02 in `PENDING_STUDIO_TESTS.md` and reviews. Proposed next task P1-HOST-01, not authorized.
+
+**Cloud gate:** P0–P2 work continues only after each provisional acceptance. No P3 before actual Studio tests, fixes and creator gameplay/visual approval. No merge or publish without authorization.
