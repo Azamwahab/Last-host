@@ -30,6 +30,13 @@ Choices made in P2-COMBAT-01, open to creator change (values in `src/shared/Conf
 - Soldiers keep the assault rifle only; the test place gives one soldier a shotgun as well.
 - Desktop aims with the pointer (centre under Shift Lock), LMB fires, R reloads, V swaps.
 
+Choices made in P2-AI-01, open to creator change (values in `Config.ai` and `Config.encounter`):
+- Walkers move at 9.5 studs/s (player hosts 16), see 70, hear gunfire 100, wind up 0.6 s and bite every 1.2 s.
+- Survivors see 50 studs, engage within 40 in short bursts, and retreat below 35% health or with three infected within 14.
+- Civilians only flee. Armed survivors never gain health or ammunition.
+- Hosts pass through each other. Walls and the low barrier block bites.
+- Corpses are removed after 20 s or beyond 10; a player's own body stays.
+
 ## Proposed and pending
 See master for all values: 100 stud range, 6 s cooldown, 3 s emergency window, 15% AI outgoing/20% AI incoming damage, six human classes, four infected + boss, Runner/Brute compatibility, permanent research and session reset sync/energy, sample thresholds/RP, mission templates, difficulty/economy/failure values, eight draft SKUs, wave cadence/extraction/shelter penalty. Treat all as provisional; do not silently finalize or discard. See art specs for proposed palette, map dimensions, fictional urban setting, R15 variant colors and optional animations. P2 proposed fixed ~160×160 slice, police frontage, enterable convenience store, street/alley, 3 representative weapons, Walker-first and 5-minute encounter. Do not implement full infection/mutation/progression before scheduled phases. Preserve neutral fixture for diagnosis.
 

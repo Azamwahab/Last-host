@@ -3,11 +3,12 @@
 | Source | Role |
 |---|---|
 | `src/shared` | `Config`, `ConfigValidator`, `PossessionProtocol`, `CombatProtocol` (network contracts) |
-| `src/server/Core` | Pure logic without Roblox APIs: `HostRegistry`, `Consciousness`, `AIHandoff`, `PossessionService`, `CombatService`, `DamageRules`, `Vitals` |
-| `src/server/Engine` | `RobloxBodies`, `RobloxCombat` (engine adapters), `HostFactory` (R15 rigs) |
-| `src/server/GameSession`, `Bootstrap` | Wires one session per server; players join it as separate consciousnesses |
-| `src/client/Core` | Pure client logic: `PossessionClient`, `CombatClient`, `Targeting`, `CameraTransition`, `HudModel`, `Layout`, `Locomotion`, `Recoil`, `AssetBudget` |
-| `src/client/View` | Roblox adapters: `CameraController`, `Highlights`, `Hud`, `Input`, `Movement`, `CombatEffects` |
+| `src/server/Core` | Pure logic without Roblox APIs: `HostRegistry`, `Consciousness`, `AIHandoff`, `PossessionService`, `CombatService`, `DamageRules`, `Vitals`, `RigLookup` |
+| `src/server/Core/AI` | Pure NPC logic: `Director`, `HumanBrain`, `WalkerBrain`, `Navigator`, `Vec`, `Types` |
+| `src/server/Engine` | `RobloxBodies`, `RobloxCombat`, `RobloxAI` (engine adapters), `HostFactory` (R15 rigs) |
+| `src/server/GameSession`, `Encounter`, `Bootstrap` | One session per server, its live arena encounter and player joins |
+| `src/client/Core` | Pure client logic: `PossessionClient`, `CombatClient`, `Targeting`, `CameraTransition`, `HudModel`, `Layout`, `Locomotion`, `Recoil`, `AssetBudget`, `NpcPresentation` |
+| `src/client/View` | Roblox adapters: `CameraController`, `Highlights`, `Hud`, `Input`, `Movement`, `CombatEffects`, `NpcView` |
 | `src/client/Bootstrap`, `ControllerHandle` | One controller per client; default Roblox movement and camera outside transfers |
 | `src/character/Health` | Empty script that replaces default health regeneration |
 | `src/world/TestFixture.model.json` | Workspace/TestFixture |
@@ -19,7 +20,7 @@ Two Rojo projects share the source: `default.project.json` (main) and `test.proj
 - **Identity:** body `<session>:B<n>`, consciousness `<session>:C<n>`, transfer `<session>:T<n>`. Never reused within a session.
 - **Body state:** health, max health, infection, equipment, equipped weapon, magazine, reserve, reload and fire cadence live on the body. Infected are bodies too, with `possessable = false`. Session resources, progression and cooldown live on the consciousness. A transfer copies neither.
 - **Controllers:** `AI → Player | Unavailable`, `Player → AI | Unavailable`, `Unavailable → AI` only when the reason is `Disabled`. Every change raises the body's generation.
-- **AI leases:** AI may act only through `AIHandoff:run(lease, step)`. A lease is valid for one generation, so delayed callbacks cannot move a possessed body. P2-AI-01 supplies the real driver.
+- **AI leases:** AI may act only while its lease is current. A lease is valid for one generation, so delayed callbacks cannot move a possessed body.
 
 ## Transfer sequence
 1. `begin`: rate limit → payload shape → request ID → session → no pending transfer → eligibility. Creates a pending transfer that expires after 3 s.
@@ -47,6 +48,16 @@ Defined in `src/shared/PossessionProtocol.luau`. Three remotes: `RequestPossessi
 - **AI:** `fireAsAI`, `reloadAsAI` and `meleeAsAI` require a current `AIHandoff` lease. P2-AI-01 will call them.
 - **State updates:** every reply carries the body's combat state; changes made by others are sent at most once per 0.1 s. Clients keep the highest `version` for the current body and generation.
 - **Client:** one combat controller, suppressed while targeting, transferring or without a confirmed character. It predicts only the magazine count.
+
+## NPC AI
+- **Driver:** `Director` is the `AIHandoff` driver. An agent exists only while its body holds a current lease; `stop` halts movement and clears its attack and route at once. `GameSession.spawnHost` grants the lease last, after rig, attributes, collision group, weapon, physics owner and signals.
+- **Scheduling:** one loop every 0.1 s. Decisions every 0.4 s, at most 6 per update, longest-waiting first. Agents farther than 150 studs from every player think every 2 s and do not move unless recently hurt. A failing agent is logged and skipped.
+- **Navigation:** `Navigator` walks straight when a swept box is clear, otherwise requests a path (3 running, 2 new per update). Every new or cancelled route has a new token; a result also needs a current lease. Replans on a goal moved 8 studs or no progress; gives up after 3 failures and ignores that target for 6 s.
+- **Walkers:** score visible humans, attackers and gunfire by distance, recent damage and noise; switch only for a 25% better score. Player and AI humans are scored alike. Bites go through `meleeAsAI`, which rechecks target, range, sight, reach and cadence.
+- **Survivors:** use `fireAsAI`, `reloadAsAI` and `equipAsAI` with the body's own ammunition; fire only when the first thing hit would be the target.
+- **Crowds:** collision group `LastHostHosts` does not collide with itself; steering pushes agents apart.
+- **Cleanup:** dead bodies leave after 20 s or beyond 10, except a player's character.
+- **Client:** the server sets `AIControlled` and `AIPhase` attributes. `NpcView` animates up to 20 nearby AI rigs, never the player's character, and shows the wind-up. `NpcShot` events carry presentation only, at most 20 a second.
 
 ## Failure handling
 Each engine call in a rollback runs independently. If the source cannot be restored, nobody controls anything (`Faulted`, character cleared) and `reconcile()` retries up to three times. A body whose physics cannot be returned to the server is disabled until a retry succeeds.

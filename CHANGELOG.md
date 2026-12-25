@@ -1,4 +1,11 @@
 # Changelog
+## 2026-12-25 — P2-AI-01 (`23bf14b`)
+- Added survivor and Walker AI under a central, lease-checked director, with path following, separation, corpse cleanup and dormancy.
+- The main build now runs a live arena encounter; the test place keeps frozen fixtures and new encounter keys.
+- Host bodies no longer collide with each other. Walkers have a slight stoop.
+- Fixed: melee could reach over the low barrier; hits on nested accessory models were not credited; repeated death signals were processed twice.
+- Simulated tests and builds pass; Studio checks pending.
+
 ## 2026-12-25 — P2-COMBAT-01 (`0bba519`)
 - Added server-authoritative combat: three weapons, per-body ammunition and reload, one health pathway, damage multipliers and lease-checked AI attack interfaces.
 - Added fire/reload/swap controls, crosshair, weapon HUD, tracers, impacts, flash and recoil; placeholder weapons and infected targets.

@@ -1,5 +1,5 @@
 # Deferred Roblox Studio verification queue
-S01–S09 are **STUDIO-PENDING** (source `0bba519`, test place SHA-256 `09f865744fcc…`); S09 covers the attack interfaces only, not AI behavior; S15 applies to the current controls and HUD. S10–S18 are otherwise **NOT IMPLEMENTED / NOT RUN**. As relevant candidate becomes available, change to STUDIO-PENDING, then actual pass/fail/blocked with build/commit, environment, date, evidence and issue. This is a test plan, not evidence.
+S01–S10, S12 and S16 are **STUDIO-PENDING** (source `23bf14b`, test place SHA-256 `5ce1faba34de…`); S12 covers the arena only, not doors, shop or alley. S15 applies to the current controls and HUD. S11, S13, S14, S17 and S18 are **NOT IMPLEMENTED / NOT RUN**. As relevant candidate becomes available, change to STUDIO-PENDING, then actual pass/fail/blocked with build/commit, environment, date, evidence and issue. This is a test plan, not evidence.
 
 | ID | Phase | Ordinary Studio / device check | Required observation |
 |---|---|---|---|
@@ -25,7 +25,7 @@ S01–S09 are **STUDIO-PENDING** (source `0bba519`, test place SHA-256 `09f86574
 Before P3: resolve critical P0–P2 engine defects, obtain creator gameplay and visual acceptance. Document any approved prototype-only exception (physical device unavailable etc.); never mislabel. Later phase checks (seed batches/physical navigation, infection/sync, persistence, purchases, full profiling, multiplayer) added when authorized; master gates retained. No production service testing in local prototype.
 
 ## Desktop checklist (S01–S07)
-Open `build/LastHost-Test.rbxlx` in Studio on a local copy; do not publish. Keep Output open.
+Open `build/LastHost-Test.rbxlx` in Studio on a local copy; do not publish. Keep Output open. It starts in **fixture mode** with AI frozen, which the D, C and M1–M11 checks use. Press Z to restore fixtures.
 
 | # | Do | Expect |
 |---|---|---|
@@ -88,6 +88,28 @@ Damage lines print in Output as `damage B1 -> B7 base=25 x1 = 25 hp=75`. N resto
 | M10 | Move with one thumb while holding FIRE; slide off the button, then lift | Both work together; automatic fire stops on lift |
 | M11 | Reduce Motion on, fire | No flash or camera kick; tracers and hit marker remain |
 
+## AI encounter checklist (S09, S10, S12, S16)
+Press M for the live encounter (4 AI survivors, 8 Walkers); M again restarts it. T freezes or resumes AI, G places or removes a barricade, L kills the nearest AI host, Y empties the nearest armed AI's magazine, U removes all its ammunition, F prints every agent's state.
+
+| # | Do | Expect |
+|---|---|---|
+| A1 | Press M, stand back and watch | Walkers wander then close in; soldier and officer shoot in short bursts; civilians run; no errors |
+| A2 | Watch a Walker attack | Arms rise with an amber outline, about 0.6 s later the bite lands, short recovery; damage lines show `x0.2 = 2` on AI, `x1 = 10` on you |
+| A3 | Watch NPC movement and animation | Feet match movement, Walkers slower and stooped, one animation per body, nobody slides or jitters |
+| A4 | Q to possess a fighting soldier | It stops shooting and moving at once; your controls work; HP and ammo are what it had; walk speed is normal |
+| A5 | Wait 6 s, possess another host | The former one resumes fighting or fleeing with the same HP and ammo |
+| A6 | Shoot from behind the tall wall | Nearby Walkers come around the wall to investigate |
+| A7 | Stand beside an AI civilian near Walkers | Walkers take whoever is closer or hurt them; they do not all turn to you or flicker between targets |
+| A8 | G while Walkers approach, then G again | They route around the barricade; no permanent pile-up or wall-walking |
+| A9 | Y, then U, with the soldier fighting | Reloads and resumes; with nothing left it stops shooting and keeps its distance; ammo never returns |
+| A10 | L, and let fights produce corpses | Body stops acting and blocking; removed after about 20 s, never more than about 10 |
+| A11 | Crowd a doorway-sized gap or corner | Bodies pass through one another, none enter walls or the floor |
+| A12 | Let a Walker attack across the low barrier and a wall | No damage through either |
+| A13 | Die | No control, the arena keeps running, your body stays, no errors |
+| A14 | M five times over five minutes, then F | No leftover rigs or agents, counts match, no growing lag |
+| A15 | Run `LastHost.rbxlx` (main build) | The encounter starts by itself; no test keys |
+| A16 | Phone or device emulation, during a fight | Controls stay usable; note frame rate and any stutter (measurement, not a pass mark) |
+
 ## Unverified engine behavior to watch
 | ID | Question | Failure sign |
 |---|---|---|
@@ -109,5 +131,11 @@ Damage lines print in Output as `damage B1 -> B7 base=25 x1 = 25 hp=75`. N resto
 | E16 | Held block follows the right hand and does not push or weigh down the host | Floating, clipping badly, physics jolts |
 | E17 | Recoil returns to the starting pitch | Camera creeps upward |
 | E18 | No `animation ... unavailable` warning, or exactly one per clip | Repeated warnings, asset permission errors |
+| E19 | Pathfinding returns usable routes between the walls | `path computation failed`, Walkers stuck or jumping on the spot |
+| E20 | A possessed NPC stops at once and keeps no old walk goal | New host drifts or walks by itself |
+| E21 | Client animations play on server-owned rigs | NPCs slide in a T-pose or idle while moving |
+| E22 | `LastHostHosts` collision group applies to rigs and accessories | Bodies shove each other or fall through the floor |
+| E23 | Walker stoop and arm raise work with this rig's joints | No posture change (outline still shows), or twisted limbs |
+| E24 | No `AI step failed` in Output | Any such line: report it with the text |
 
 After death there is no way back yet (N does not revive you); stop and press Play again. Report each ID as pass or fail with Output text or a short recording.
