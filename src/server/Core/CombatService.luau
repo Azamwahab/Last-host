@@ -153,7 +153,9 @@ end
 
 -- A random direction inside a cone around `direction`.
 local function scatter(direction: Vec, degrees: number, random: () -> number): Vec
-	local reference = if math.abs(direction.y) < 0.99 then { x = 0, y = 1, z = 0 } else { x = 1, y = 0, z = 0 }
+	local reference = if math.abs(direction.y) < 0.99
+		then { x = 0, y = 1, z = 0 }
+		else { x = 1, y = 0, z = 0 }
 	local right = unit(cross(direction, reference))
 	local up = cross(right, direction)
 	local angle = math.rad(degrees) * math.sqrt(random())
@@ -303,10 +305,7 @@ local function fire(self: CombatService, body: Body, weaponId: string, aim: Vec)
 		local pellet = scatter(direction, weapon.spreadDegrees, deps.random)
 		local hit = deps.engine.raycast(body, origin, pellet, weapon.range)
 		-- Engine results are checked before they can hurt anyone.
-		if
-			hit
-			and not (isVec(hit.position) and hit.distance >= 0 and hit.distance <= weapon.range + 1)
-		then
+		if hit and not (isVec(hit.position) and hit.distance >= 0 and hit.distance <= weapon.range + 1) then
 			hit = nil
 		end
 		local target = if hit and hit.bodyId then deps.registry:get(hit.bodyId) else nil
@@ -355,7 +354,8 @@ local function reload(self: CombatService, body: Body, weaponId: string): Result
 	elseif (state.reserve[weaponId] or 0) <= 0 then
 		return { ok = false, code = "NoReserve" }
 	end
-	state.reload = { weapon = weaponId, endsAt = deps.now() + weapon.reloadTime, generation = body.generation }
+	state.reload =
+		{ weapon = weaponId, endsAt = deps.now() + weapon.reloadTime, generation = body.generation }
 	state.version += 1
 	return { ok = true }
 end

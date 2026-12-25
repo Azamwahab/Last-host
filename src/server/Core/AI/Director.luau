@@ -132,18 +132,21 @@ local function noiseFor(self: Director, agent: Agent, range: number): Types.Nois
 end
 
 function Director.new(deps: Dependencies): Director
-	local self: Director = setmetatable({
-		_deps = deps,
-		_agents = {},
-		_noises = {},
-		_corpses = {},
-		_faults = {},
-		_positions = {},
-		_pathsRunning = 0,
-		_pathsThisUpdate = 0,
-		_spawned = 0,
-		_enabled = true,
-	} :: any, Director) :: any
+	local self: Director = setmetatable(
+		{
+			_deps = deps,
+			_agents = {},
+			_noises = {},
+			_corpses = {},
+			_faults = {},
+			_positions = {},
+			_pathsRunning = 0,
+			_pathsThisUpdate = 0,
+			_spawned = 0,
+			_enabled = true,
+		} :: any,
+		Director
+	) :: any
 
 	self._context = {
 		settings = deps.settings,
@@ -273,7 +276,10 @@ end
 
 local function requestPath(self: Director, agent: Agent, goal: Vec.Vec, token: number): boolean
 	local settings = self._deps.settings
-	if self._pathsRunning >= settings.maxConcurrentPaths or self._pathsThisUpdate >= settings.maxPathsPerUpdate then
+	if
+		self._pathsRunning >= settings.maxConcurrentPaths
+		or self._pathsThisUpdate >= settings.maxPathsPerUpdate
+	then
 		return false
 	end
 	self._pathsRunning += 1
@@ -389,7 +395,13 @@ local function removeCorpses(self: Director, now: number)
 	end
 end
 
-local function isDormant(self: Director, agent: Agent, me: Vec.Vec, observers: { Vec.Vec }, now: number): boolean
+local function isDormant(
+	self: Director,
+	agent: Agent,
+	me: Vec.Vec,
+	observers: { Vec.Vec },
+	now: number
+): boolean
 	local settings = self._deps.settings
 	if #observers == 0 then
 		return false
@@ -525,7 +537,9 @@ end
 
 -- Whether another living body of this faction fits the configured budget.
 function Director.canSpawn(self: Director, wanted: string): boolean
-	local limit = if wanted == "Infected" then self._deps.settings.maxZombies else self._deps.settings.maxHumans
+	local limit = if wanted == "Infected"
+		then self._deps.settings.maxZombies
+		else self._deps.settings.maxHumans
 	local count = 0
 	for _, body in self._deps.registry:all() do
 		if body.state.health > 0 and faction(self, body) == wanted then

@@ -41,7 +41,10 @@ test("weapon configuration", function()
 	equal(weapons.Pistol.magazine, 12, "pistol")
 	equal(weapons.AssaultRifle.magazine, 30, "rifle")
 	equal(weapons.Shotgun.magazine, 6, "shotgun")
-	expect(weapons.AssaultRifle.automatic and not weapons.Pistol.automatic and not weapons.Shotgun.automatic, "modes")
+	expect(
+		weapons.AssaultRifle.automatic and not weapons.Pistol.automatic and not weapons.Shotgun.automatic,
+		"modes"
+	)
 	local function broken(change: (any) -> ())
 		local copy: any = table.clone(Config)
 		copy.weapons = table.clone(Config.weapons)
@@ -58,7 +61,14 @@ test("weapon configuration", function()
 	end)
 	broken(function(c)
 		c.weapons.Shotgun = nil
-		c.hostClasses = { PoliceOfficer = { maxHealth = 1, faction = "Human", possessable = true, equipment = { "Shotgun" } } }
+		c.hostClasses = {
+			PoliceOfficer = {
+				maxHealth = 1,
+				faction = "Human",
+				possessable = true,
+				equipment = { "Shotgun" },
+			},
+		}
 	end)
 	local known = {}
 	for _, value in CombatProtocol.rejectionCodes do
@@ -85,7 +95,10 @@ test("shooting spends ammunition and damages on the server", function()
 	end
 	equal(walker.state.health, 0, "dead after four")
 	expect(w.combatEvents[#w.combatEvents].hits[1].killed, "kill confirmed")
-	expect(walker.controller.kind == "Unavailable" and not w.handoff:isCurrent(walker.handle.lease), "no AI on a corpse")
+	expect(
+		walker.controller.kind == "Unavailable" and not w.handoff:isCurrent(walker.handle.lease),
+		"no AI on a corpse"
+	)
 	w.wait(1)
 	w.act(who, "Fire", walker)
 	equal(#w.combatEvents[#w.combatEvents].hits, 0, "corpses take no more damage")
@@ -412,7 +425,10 @@ test("health, ammunition and infection survive repeated possession", function()
 		expect(w.service:request(who.id, w.ask(who, a)).ok, "to a")
 	end
 	expect(a.state.health == 77 and a.state.infection == 9 and a.state.ammo.Pistol == 7, "a unchanged")
-	expect(b.state.health == 120 and b.state.infection == 30 and b.state.ammo.AssaultRifle == 11, "b unchanged")
+	expect(
+		b.state.health == 120 and b.state.infection == 30 and b.state.ammo.AssaultRifle == 11,
+		"b unchanged"
+	)
 end)
 
 test("one health pathway", function()
@@ -467,7 +483,8 @@ local function linked(): any
 	local soldier = w.soldier(40, { ammo = { AssaultRifle = 17 } }) -- beyond the target
 	local walker = w.walker(30, 100)
 	local who = w.service:addConsciousness(1)
-	local link: any = { w = w, officer = officer, soldier = soldier, walker = walker, up = {}, down = {}, notes = {} }
+	local link: any =
+		{ w = w, officer = officer, soldier = soldier, walker = walker, up = {}, down = {}, notes = {} }
 	link.possession = PossessionClient.new({
 		settings = Config.control,
 		now = function()

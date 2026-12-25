@@ -68,7 +68,13 @@ local function safety(context: Context, agent: Agent, me: Vec.Vec, threats: { Si
 	return best
 end
 
-local function flee(context: Context, agent: Agent, me: Vec.Vec, threats: { Sighting }, state: string): boolean
+local function flee(
+	context: Context,
+	agent: Agent,
+	me: Vec.Vec,
+	threats: { Sighting },
+	state: string
+): boolean
 	-- Keep a chosen destination until it is reached or a threat gets near it.
 	local goal = agent.nav.goal
 	if agent.state == state and goal and Vec.flat(me, goal) > 4 then
@@ -205,7 +211,11 @@ function HumanBrain.think(context: Context, agent: Agent)
 		-- Something is in the way: step sideways instead of shooting into it.
 		local forward = Vec.toward(me, target.position)
 		local side = if context.random() < 0.5 then 1 else -1
-		context.go(agent, Vec.new(me.x - forward.z * 6 * side, me.y, me.z + forward.x * 6 * side), settings.walkSpeed)
+		context.go(
+			agent,
+			Vec.new(me.x - forward.z * 6 * side, me.y, me.z + forward.x * 6 * side),
+			settings.walkSpeed
+		)
 	end
 end
 

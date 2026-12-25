@@ -34,13 +34,16 @@ type Fields = {
 export type NpcView = typeof(setmetatable({} :: Fields, NpcView))
 
 function NpcView.new(ids: Movement.Ids, settings: Settings, attributes: Attributes): NpcView
-	return setmetatable({
-		_ids = ids,
-		_settings = settings,
-		_attributes = attributes,
-		_movers = {},
-		_attacks = {},
-	} :: Fields, NpcView)
+	return setmetatable(
+		{
+			_ids = ids,
+			_settings = settings,
+			_attributes = attributes,
+			_movers = {},
+			_attacks = {},
+		} :: Fields,
+		NpcView
+	)
 end
 
 local function endAttack(self: NpcView, model: Model)

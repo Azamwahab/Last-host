@@ -58,13 +58,16 @@ local function preload(ids: { [string]: string })
 end
 
 function Movement.new(ids: Ids): Movement
-	local self = setmetatable({
-		_ids = ids :: any,
-		_model = nil,
-		_tracks = {},
-		_current = nil,
-		_budget = budget,
-	} :: Fields, Movement)
+	local self = setmetatable(
+		{
+			_ids = ids :: any,
+			_model = nil,
+			_tracks = {},
+			_current = nil,
+			_budget = budget,
+		} :: Fields,
+		Movement
+	)
 	preload(self._ids)
 	return self
 end

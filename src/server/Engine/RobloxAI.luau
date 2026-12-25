@@ -117,7 +117,8 @@ function RobloxAI.newEngine(
 			return true
 		end
 		local unit = offset.Unit
-		local hit = combat.raycast(source, origin, { x = unit.X, y = unit.Y, z = unit.Z }, offset.Magnitude + 2)
+		local hit =
+			combat.raycast(source, origin, { x = unit.X, y = unit.Y, z = unit.Z }, offset.Magnitude + 2)
 		return hit ~= nil and hit.bodyId == target.id
 	end
 

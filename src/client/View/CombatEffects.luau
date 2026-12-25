@@ -75,7 +75,11 @@ function CombatEffects.npcShot(
 )
 	local muzzle = muzzleOf(model)
 	local camera = workspace.CurrentCamera
-	if not muzzle or not camera or (muzzle.WorldPosition - camera.CFrame.Position).Magnitude > maxDistance then
+	if
+		not muzzle
+		or not camera
+		or (muzzle.WorldPosition - camera.CFrame.Position).Magnitude > maxDistance
+	then
 		return
 	end
 	if not reducedMotion then

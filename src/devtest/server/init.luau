@@ -58,7 +58,10 @@ local function dump(session: any)
 		end
 		print(
 			`  {short(body.id)} {body.classId} {body.controller.kind} gen={body.generation}`
-				.. ` hp={state.health}/{state.maxHealth} infection={state.infection} ammo=[{table.concat(ammo, ",")}]`
+				.. ` hp={state.health}/{state.maxHealth} infection={state.infection} ammo=[{table.concat(
+					ammo,
+					","
+				)}]`
 		)
 	end
 end
@@ -240,12 +243,16 @@ local COMMANDS: { [string]: (session: any, markers: Instance) -> () } = {
 	end,
 	AIStatus = function(session)
 		local stats = session.ai:stats()
-		print(`[DevTest] agents={stats.agents} paths={stats.paths} noises={stats.noises} corpses={stats.corpses}`)
+		print(
+			`[DevTest] agents={stats.agents} paths={stats.paths} noises={stats.noises} corpses={stats.corpses}`
+		)
 		for _, body in session.registry:all() do
 			local agent = session.ai:agent(body.id)
 			if agent then
 				local target = if agent.targetId then short(agent.targetId) else "-"
-				print(`  {short(body.id)} {body.classId} {agent.state} target={target} hp={body.state.health}`)
+				print(
+					`  {short(body.id)} {body.classId} {agent.state} target={target} hp={body.state.health}`
+				)
 			end
 		end
 	end,

@@ -404,7 +404,16 @@ test("HUD text", function()
 	equal(view.host.infection, "Infection 12%", "infection")
 	equal(view.host.equipment, "Assault Rifle  17", "equipment and ammo")
 	equal(view.possess.state, "ready", "ready")
-	local live: any = { health = 20, magazine = 0, reserve = 9, reloadFraction = 0, canSwitch = false, weapon = "Pistol", hurt = true, spreadDegrees = 1 }
+	local live: any = {
+		health = 20,
+		magazine = 0,
+		reserve = 9,
+		reloadFraction = 0,
+		canSwitch = false,
+		weapon = "Pistol",
+		hurt = true,
+		spreadDegrees = 1,
+	}
 	local hurt = HudModel.build(client.state, 0, live, false)
 	expect(hurt.host.critical and hurt.hurt, "live health, critical")
 	expect(hurt.weapon.ammo == "0 / 9" and hurt.weapon.status == "RELOAD", "weapon panel")
@@ -455,9 +464,15 @@ test("HUD layout keeps clear of itself and the default touch controls", function
 					end
 				end
 			end
-			expect(layout.possess.w >= 48 and layout.cycle.w >= 48 and layout.cancel.w >= 48, `{label}: touch size`)
+			expect(
+				layout.possess.w >= 48 and layout.cycle.w >= 48 and layout.cancel.w >= 48,
+				`{label}: touch size`
+			)
 			if touch then
-				expect(layout.fire.w >= 56 and layout.reload.w >= 48 and layout.switch.w >= 48, `{label}: fire size`)
+				expect(
+					layout.fire.w >= 56 and layout.reload.w >= 48 and layout.switch.w >= 48,
+					`{label}: fire size`
+				)
 			end
 		end
 	end

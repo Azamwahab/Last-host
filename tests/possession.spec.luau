@@ -46,11 +46,18 @@ test("registration and identity", function()
 		for k, v in change do
 			state[k] = v
 		end
-		equal(w.registry:register({ classId = "C", handle = {}, state = state }), nil, `invalid {label} refused`)
+		equal(
+			w.registry:register({ classId = "C", handle = {}, state = state }),
+			nil,
+			`invalid {label} refused`
+		)
 	end
 	w.service:bodyLost(b.id, "Removed")
 	expect(w.body(2).id ~= b.id, "IDs are not reused")
-	expect(w.service:addConsciousness(1).id ~= w.service:addConsciousness(1).id, "consciousness IDs are unique")
+	expect(
+		w.service:addConsciousness(1).id ~= w.service:addConsciousness(1).id,
+		"consciousness IDs are unique"
+	)
 	expect(newWorld("S2").body(0).id ~= a.id, "IDs are scoped to the session")
 end)
 
@@ -74,7 +81,10 @@ test("state survives repeated transfers", function()
 	expect(a.handle == rigA and b.handle == rigB, "same rigs")
 	expect(a.state.health == 41 and a.state.infection == 7 and a.state.ammo.Pistol == 3, "body A unchanged")
 	expect(b.state.health == 66 and b.state.infection == 30 and b.state.ammo.Rifle == 17, "body B unchanged")
-	expect(a.state.equipment[1] == "Pistol" and b.state.equipment[1] == "Rifle", "equipment stays with bodies")
+	expect(
+		a.state.equipment[1] == "Pistol" and b.state.equipment[1] == "Rifle",
+		"equipment stays with bodies"
+	)
 	expect(who.resources.synchronization == 35 and who.resources.energy == 20, "session resources unchanged")
 	expect(who.progression.runner, "progression unchanged")
 	equal(w.aiStarts[a.id], 1 + 10, "A resumes AI once per release")
@@ -285,7 +295,6 @@ test("bodies lost during the engine step", function()
 	equal(w.service:request(who.id, w.ask(who, b)).code, "TransferFailed", "both sides fail")
 	equal(who.phase, "Disembodied", "no body is invented")
 	equal(w.registry:bodyOf(who.id), nil, "no control remains")
-
 end)
 
 -- Every engine call fails for a while: nobody may be left half in control.
@@ -457,7 +466,9 @@ test("events are ordered per player", function()
 	end
 	local committed = w.events[2]
 	expect(
-		committed.type == "TransferCommitted" and committed.bodyId == b.id and committed.previousBodyId == a.id,
+		committed.type == "TransferCommitted"
+			and committed.bodyId == b.id
+			and committed.previousBodyId == a.id,
 		"commit event names both bodies"
 	)
 end)

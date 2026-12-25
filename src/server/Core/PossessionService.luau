@@ -126,15 +126,18 @@ local function runWithoutYield(step: () -> ()): (boolean, string?)
 end
 
 function PossessionService.new(deps: Dependencies): PossessionService
-	return setmetatable({
-		_deps = deps,
-		_consciousnesses = {},
-		_pending = {},
-		_stranded = {},
-		_nextConsciousness = 1,
-		_nextTransfer = 1,
-		_closed = false,
-	} :: Fields, PossessionService)
+	return setmetatable(
+		{
+			_deps = deps,
+			_consciousnesses = {},
+			_pending = {},
+			_stranded = {},
+			_nextConsciousness = 1,
+			_nextTransfer = 1,
+			_closed = false,
+		} :: Fields,
+		PossessionService
+	)
 end
 
 local function cooldownRemaining(self: PossessionService, who: Consciousness): number
@@ -219,7 +222,12 @@ local function releaseBody(self: PossessionService, body: Body)
 	end
 end
 
-local function loseControl(self: PossessionService, who: Consciousness, phase: Consciousness.Phase, reason: string)
+local function loseControl(
+	self: PossessionService,
+	who: Consciousness,
+	phase: Consciousness.Phase,
+	reason: string
+)
 	clearPending(self, who)
 	who.phase = phase
 	emit(self, who, { type = "ControlLost", code = reason })
@@ -354,7 +362,11 @@ function PossessionService.reconcile(self: PossessionService)
 	end
 	for _, who in self._consciousnesses do
 		local recovery = who.recovery
-		if who.phase == "Faulted" and recovery and recovery.attempts < self._deps.settings.recoveryAttempts then
+		if
+			who.phase == "Faulted"
+			and recovery
+			and recovery.attempts < self._deps.settings.recoveryAttempts
+		then
 			recovery.attempts += 1
 			local body = registry:get(recovery.bodyId)
 			if body and body.controller.kind == "AI" and not takeControl(self, who, body) then
@@ -428,13 +440,8 @@ end
 
 local function takeToken(self: PossessionService, who: Consciousness): boolean
 	local settings, now = self._deps.settings, self._deps.now()
-	local left = refill(
-		who.requestTokens,
-		who.tokensUpdatedAt,
-		now,
-		settings.requestsPerSecond,
-		settings.requestBurst
-	)
+	local left =
+		refill(who.requestTokens, who.tokensUpdatedAt, now, settings.requestsPerSecond, settings.requestBurst)
 	if not left then
 		return false
 	end
@@ -444,13 +451,8 @@ end
 
 local function takeQueryToken(self: PossessionService, who: Consciousness): boolean
 	local settings, now = self._deps.settings, self._deps.now()
-	local left = refill(
-		who.queryTokens,
-		who.queryTokensUpdatedAt,
-		now,
-		settings.queriesPerSecond,
-		settings.queryBurst
-	)
+	local left =
+		refill(who.queryTokens, who.queryTokensUpdatedAt, now, settings.queriesPerSecond, settings.queryBurst)
 	if not left then
 		return false
 	end

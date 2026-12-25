@@ -34,7 +34,12 @@ export type PossessionQuery = {
 }
 
 export type PossessionEvent = {
-	type: "ControlGranted" | "TransferCommitted" | "TransferRejected" | "ControlLost" | "Snapshot" | "Targets",
+	type: "ControlGranted"
+		| "TransferCommitted"
+		| "TransferRejected"
+		| "ControlLost"
+		| "Snapshot"
+		| "Targets",
 	sessionId: string,
 	revision: number,
 	bodyId: string?, -- body controlled after this event

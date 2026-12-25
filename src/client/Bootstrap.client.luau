@@ -59,8 +59,7 @@ local function findModel(bodyId: string): Model?
 end
 
 local presentation = Config.presentation
-local cameraController =
-	CameraController.new(CameraTransition.new(Config.control), presentation, findModel)
+local cameraController = CameraController.new(CameraTransition.new(Config.control), presentation, findModel)
 local highlights = Highlights.new()
 local movement = Movement.new(presentation.animations)
 local npcView = NpcView.new(presentation.animations, Config.npcPresentation, {
@@ -142,10 +141,7 @@ local function syncCombat()
 	local state = controller.state
 	combat:sync(state.sessionId, state.body)
 	combat:setSuppressed(
-		state.phase ~= "Active"
-			or state.pending ~= nil
-			or state.targeting.open
-			or controlledModel() == nil
+		state.phase ~= "Active" or state.pending ~= nil or state.targeting.open or controlledModel() == nil
 	)
 end
 
@@ -294,8 +290,7 @@ end
 
 function render()
 	local state = controller.state
-	local view =
-		HudModel.build(state, controller:cooldownRemaining(), combat:display(), isTouch)
+	local view = HudModel.build(state, controller:cooldownRemaining(), combat:display(), isTouch)
 	local size = hud.gui.AbsoluteSize
 	hud:render(view, Layout.compute(size.X, size.Y, isTouch), isTouch)
 
@@ -377,9 +372,7 @@ RunService.Heartbeat:Connect(function(delta)
 	end
 	elapsed = 0
 	local character = player.Character
-	controller:update(
-		if character then character:GetAttribute(Protocol.bodyIdAttribute) :: string? else nil
-	)
+	controller:update(if character then character:GetAttribute(Protocol.bodyIdAttribute) :: string? else nil)
 	updateCandidates()
 	-- NPC animation first: it releases the body this player just took.
 	npcView:update(hostsFolder(), player.Character, GuiService.ReducedMotionEnabled)

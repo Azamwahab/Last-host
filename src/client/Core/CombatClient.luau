@@ -89,16 +89,19 @@ type Fields = {
 export type CombatClient = typeof(setmetatable({} :: Fields, CombatClient))
 
 function CombatClient.new(deps: Dependencies): CombatClient
-	return setmetatable({
-		state = { sessionId = nil, body = nil, trigger = false, suppressed = false } :: State,
-		_deps = deps,
-		_nextRequestId = 1,
-		_unanswered = {},
-		_nextShotAt = 0,
-		_notice = nil,
-		_marker = nil,
-		_hurtUntil = 0,
-	} :: Fields, CombatClient)
+	return setmetatable(
+		{
+			state = { sessionId = nil, body = nil, trigger = false, suppressed = false } :: State,
+			_deps = deps,
+			_nextRequestId = 1,
+			_unanswered = {},
+			_nextShotAt = 0,
+			_notice = nil,
+			_marker = nil,
+			_hurtUntil = 0,
+		} :: Fields,
+		CombatClient
+	)
 end
 
 local function reset(self: CombatClient)
@@ -281,7 +284,8 @@ function CombatClient.handle(self: CombatClient, event: any)
 			for _, hit in hits do
 				killed = killed or hit.killed
 			end
-			self._marker = { killed = killed, expiresAt = self._deps.now() + MARKER_SECONDS * (if killed then 2 else 1) }
+			self._marker =
+				{ killed = killed, expiresAt = self._deps.now() + MARKER_SECONDS * (if killed then 2 else 1) }
 		end
 		self._deps.notify({ kind = "result", shots = event.shots or {}, hits = hits })
 	elseif event.type == "Rejected" then

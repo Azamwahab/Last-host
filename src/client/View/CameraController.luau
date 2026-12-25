@@ -47,14 +47,17 @@ function CameraController.new(
 	settings: Settings,
 	findModel: (bodyId: string) -> Model?
 ): CameraController
-	return setmetatable({
-		_transition = transition,
-		_settings = settings,
-		_findModel = findModel,
-		_from = CFrame.identity,
-		_zoom = settings.minZoom,
-		_bound = false,
-	} :: Fields, CameraController)
+	return setmetatable(
+		{
+			_transition = transition,
+			_settings = settings,
+			_findModel = findModel,
+			_from = CFrame.identity,
+			_zoom = settings.minZoom,
+			_bound = false,
+		} :: Fields,
+		CameraController
+	)
 end
 
 local function capture(self: CameraController)

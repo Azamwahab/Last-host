@@ -230,21 +230,24 @@ function Hud.new(parent: Instance, callbacks: Callbacks): Hud
 	hint.TextXAlignment = Enum.TextXAlignment.Center
 	hint.TextStrokeTransparency = 0.5
 
-	local self = setmetatable({
-		gui = gui,
-		_host = card(gui),
-		_target = card(gui),
-		_weapon = weaponCard(gui),
-		_fire = holdButton(gui, "FIRE", callbacks.fireDown, callbacks.fireUp),
-		_reload = button(gui, "RELOAD", callbacks.reload),
-		_switch = button(gui, "SWAP", callbacks.switch),
-		_crosshair = crosshair(parent),
-		_notice = notice,
-		_possess = button(gui, "POSSESS", callbacks.press),
-		_cycle = button(gui, "NEXT", callbacks.cycle),
-		_cancel = button(gui, "✕", callbacks.cancel),
-		_hint = hint,
-	} :: Fields, Hud)
+	local self = setmetatable(
+		{
+			gui = gui,
+			_host = card(gui),
+			_target = card(gui),
+			_weapon = weaponCard(gui),
+			_fire = holdButton(gui, "FIRE", callbacks.fireDown, callbacks.fireUp),
+			_reload = button(gui, "RELOAD", callbacks.reload),
+			_switch = button(gui, "SWAP", callbacks.switch),
+			_crosshair = crosshair(parent),
+			_notice = notice,
+			_possess = button(gui, "POSSESS", callbacks.press),
+			_cycle = button(gui, "NEXT", callbacks.cycle),
+			_cancel = button(gui, "✕", callbacks.cancel),
+			_hint = hint,
+		} :: Fields,
+		Hud
+	)
 	gui.Parent = parent
 	return self
 end
@@ -384,7 +387,8 @@ function Hud.render(self: Hud, model: HudModel.Model, layout: Layout.Layout, isT
 	self._hint.Visible = model.hint ~= ""
 	self._hint.Text = model.hint
 	self._hint.TextSize = math.floor(13 * scale)
-	self._hint.Position = UDim2.fromOffset(layout.possess.x + layout.possess.w / 2 - 160, layout.possess.y - 20)
+	self._hint.Position =
+		UDim2.fromOffset(layout.possess.x + layout.possess.w / 2 - 160, layout.possess.y - 20)
 	self._hint.Size = UDim2.fromOffset(320, 18)
 end
 

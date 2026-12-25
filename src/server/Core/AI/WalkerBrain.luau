@@ -116,8 +116,7 @@ local function wander(context: Context, agent: Agent)
 end
 
 local function busy(context: Context, agent: Agent): boolean
-	return agent.windupEndsAt ~= nil
-		or (agent.recoverUntil ~= nil and context.now < agent.recoverUntil)
+	return agent.windupEndsAt ~= nil or (agent.recoverUntil ~= nil and context.now < agent.recoverUntil)
 end
 
 function WalkerBrain.think(context: Context, agent: Agent)

@@ -214,7 +214,10 @@ function World.new(sessionId: string?)
 		for _, id in equipment do
 			local weapon = Config.weapons[id]
 			ammo[id] = if o.ammo and o.ammo[id] then o.ammo[id] elseif weapon then weapon.magazine else 0
-			reserve[id] = if o.reserve and o.reserve[id] then o.reserve[id] elseif weapon then weapon.reserve else 0
+			reserve[id] = if o.reserve and o.reserve[id]
+				then o.reserve[id]
+				elseif weapon then weapon.reserve
+				else 0
 		end
 		return assert(world.service:addBody({
 			classId = o.classId or "Civilian",
@@ -300,7 +303,13 @@ function World.new(sessionId: string?)
 				equal(world.character[id], body.handle, `{label}: character matches`)
 				equal(world.owner[body.handle], id, `{label}: physics owner matches`)
 				expect(not world.handoff:isCurrent(body.handle.lease or {}), `{label}: no AI on player body`)
-			elseif not (body.controller.kind == "Unavailable" and body.controller.reason == "Disabled" and world.owner[body.handle]) then
+			elseif
+				not (
+					body.controller.kind == "Unavailable"
+					and body.controller.reason == "Disabled"
+					and world.owner[body.handle]
+				)
+			then
 				equal(world.owner[body.handle], nil, `{label}: free body has no client owner`)
 			end
 		end

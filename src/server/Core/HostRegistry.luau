@@ -109,13 +109,16 @@ local function isValidState(state: any): boolean
 end
 
 function HostRegistry.new(sessionId: string): HostRegistry
-	return setmetatable({
-		sessionId = sessionId,
-		_nextId = 1,
-		_bodies = {},
-		_byHandle = {},
-		_byConsciousness = {},
-	} :: Fields, HostRegistry)
+	return setmetatable(
+		{
+			sessionId = sessionId,
+			_nextId = 1,
+			_bodies = {},
+			_byHandle = {},
+			_byConsciousness = {},
+		} :: Fields,
+		HostRegistry
+	)
 end
 
 local function changeController(self: HostRegistry, body: Body, controller: Controller): boolean

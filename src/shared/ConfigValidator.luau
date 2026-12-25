@@ -48,7 +48,10 @@ function ConfigValidator.validate(config: any): { string }
 		do
 			check(isPositive(possession[key]), `possession.{key} must be a positive number`)
 		end
-		check(type(possession.requireLineOfSight) == "boolean", "possession.requireLineOfSight must be a boolean")
+		check(
+			type(possession.requireLineOfSight) == "boolean",
+			"possession.requireLineOfSight must be a boolean"
+		)
 	end
 
 	local control = config.control
@@ -77,7 +80,9 @@ function ConfigValidator.validate(config: any): { string }
 		table.insert(errors, "weapons must be a table")
 	else
 		for name, weapon in weapons do
-			for _, key in { "magazine", "reserve", "damage", "pellets", "fireInterval", "reloadTime", "range" } do
+			for _, key in
+				{ "magazine", "reserve", "damage", "pellets", "fireInterval", "reloadTime", "range" }
+			do
 				check(isPositive(weapon[key]), `weapons.{name}.{key} must be a positive number`)
 			end
 			check(type(weapon.automatic) == "boolean", `weapons.{name}.automatic must be a boolean`)
@@ -103,7 +108,12 @@ function ConfigValidator.validate(config: any): { string }
 	end
 
 	local ai = config.ai
-	if type(ai) ~= "table" or type(ai.nav) ~= "table" or type(ai.walker) ~= "table" or type(ai.human) ~= "table" then
+	if
+		type(ai) ~= "table"
+		or type(ai.nav) ~= "table"
+		or type(ai.walker) ~= "table"
+		or type(ai.human) ~= "table"
+	then
 		table.insert(errors, "ai, ai.nav, ai.walker and ai.human must be tables")
 	else
 		local groups: { [string]: { [string]: any } } =
@@ -147,10 +157,7 @@ function ConfigValidator.validate(config: any): { string }
 
 	check(isNonEmptyString(fixture.name), "fixture.name must be a non-empty string")
 	check(isNonEmptyString(fixture.spawnName), "fixture.spawnName must be a non-empty string")
-	check(
-		isNonEmptyString(fixture.markerFolderName),
-		"fixture.markerFolderName must be a non-empty string"
-	)
+	check(isNonEmptyString(fixture.markerFolderName), "fixture.markerFolderName must be a non-empty string")
 
 	if type(fixture.markerNames) ~= "table" or #fixture.markerNames == 0 then
 		table.insert(errors, "fixture.markerNames must be a non-empty list")

@@ -94,25 +94,28 @@ local function closedTargeting(): Targeting
 end
 
 function PossessionClient.new(deps: Dependencies): PossessionClient
-	return setmetatable({
-		state = {
-			sessionId = nil,
-			revision = -1,
-			phase = "Syncing",
-			body = nil,
-			hadBody = false,
-			cooldownEndsAt = 0,
-			pending = nil,
-			targeting = closedTargeting(),
-			notice = nil,
-			lastRequest = nil,
-		} :: State,
-		_deps = deps,
-		_nextRequestId = 1,
-		_nextQueryId = 1,
-		_nextSyncAt = 0,
-		_mismatchSince = nil,
-	} :: Fields, PossessionClient)
+	return setmetatable(
+		{
+			state = {
+				sessionId = nil,
+				revision = -1,
+				phase = "Syncing",
+				body = nil,
+				hadBody = false,
+				cooldownEndsAt = 0,
+				pending = nil,
+				targeting = closedTargeting(),
+				notice = nil,
+				lastRequest = nil,
+			} :: State,
+			_deps = deps,
+			_nextRequestId = 1,
+			_nextQueryId = 1,
+			_nextSyncAt = 0,
+			_mismatchSince = nil,
+		} :: Fields,
+		PossessionClient
+	)
 end
 
 function PossessionClient.cooldownRemaining(self: PossessionClient): number

@@ -14,12 +14,16 @@ local GameSession = require("./GameSession")
 
 local errors = ConfigValidator.validate(Config)
 assert(#errors == 0, "[LastHost] invalid config: " .. table.concat(errors, "; "))
-assert(not Players.CharacterAutoLoads, "[LastHost] CharacterAutoLoads must be off; bodies are never respawned")
+assert(
+	not Players.CharacterAutoLoads,
+	"[LastHost] CharacterAutoLoads must be off; bodies are never respawned"
+)
 
 local fixture = assert(workspace:FindFirstChild(Config.fixture.name), "[LastHost] test fixture is missing")
 local spawnPad = fixture:FindFirstChild(Config.fixture.spawnName)
 assert(spawnPad and spawnPad:IsA("BasePart"), "[LastHost] safe spawn is missing")
-local markers = assert(fixture:FindFirstChild(Config.fixture.markerFolderName), "[LastHost] markers are missing")
+local markers =
+	assert(fixture:FindFirstChild(Config.fixture.markerFolderName), "[LastHost] markers are missing")
 for _, name in Config.fixture.markerNames do
 	assert(markers:FindFirstChild(name), "[LastHost] marker is missing: " .. name)
 end

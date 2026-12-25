@@ -562,7 +562,10 @@ test("navigator tokens, replanning and stuck detection", function()
 	equal(Navigator.step(nav, settings, here, 0, env), "waiting", "waits for a route")
 	equal(#requests, 1, "one request")
 	Navigator.cancel(nav)
-	expect(not Navigator.deliver(nav, settings, requests[1], { { x = 1, y = 0, z = 0 } }), "cancelled route refused")
+	expect(
+		not Navigator.deliver(nav, settings, requests[1], { { x = 1, y = 0, z = 0 } }),
+		"cancelled route refused"
+	)
 	Navigator.setGoal(nav, settings, { x = 50, y = 0, z = 0 })
 	Navigator.step(nav, settings, here, 10, env)
 	Navigator.deliver(nav, settings, requests[2], { here, { x = 25, y = 0, z = 0 } })
@@ -830,7 +833,10 @@ test("a whole encounter stays consistent", function()
 		for _, body in w.registry:all() do
 			local agent = w.director:agent(body.id)
 			if agent then
-				assert(body.controller.kind == "AI" and body.state.health > 0, "agent only on living AI bodies")
+				assert(
+					body.controller.kind == "AI" and body.state.health > 0,
+					"agent only on living AI bodies"
+				)
 			end
 			for _, rounds in body.state.ammo do
 				assert(rounds >= 0, "ammunition never negative")

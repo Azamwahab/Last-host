@@ -245,22 +245,25 @@ function GameSession.new(id: string): GameSession
 		log = log,
 	})
 
-	self = setmetatable({
-		id = id,
-		registry = registry,
-		possession = possession,
-		handoff = handoff,
-		combat = combat,
-		ai = director,
-		onDamage = nil,
-		_vitals = vitals,
-		onEvent = nil,
-		_hosts = hosts,
-		_playerOf = playerOf,
-		_consciousnessOf = {},
-		_connections = {},
-		_closed = false,
-	} :: Fields, GameSession)
+	self = setmetatable(
+		{
+			id = id,
+			registry = registry,
+			possession = possession,
+			handoff = handoff,
+			combat = combat,
+			ai = director,
+			onDamage = nil,
+			_vitals = vitals,
+			onEvent = nil,
+			_hosts = hosts,
+			_playerOf = playerOf,
+			_consciousnessOf = {},
+			_connections = {},
+			_closed = false,
+		} :: Fields,
+		GameSession
+	)
 
 	-- The sender decides whose consciousness acts; the payload cannot.
 	table.insert(

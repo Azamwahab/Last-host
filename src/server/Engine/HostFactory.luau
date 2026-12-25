@@ -57,7 +57,10 @@ function HostFactory.create(
 ): Model?
 	for attempt = 1, MAX_ATTEMPTS do
 		local ok, result = pcall(function(): Model
-			return Players:CreateHumanoidModelFromDescriptionAsync(describe(classId), Enum.HumanoidRigType.R15)
+			return Players:CreateHumanoidModelFromDescriptionAsync(
+				describe(classId),
+				Enum.HumanoidRigType.R15
+			)
 		end)
 		if ok then
 			local model = result :: Model

@@ -152,7 +152,10 @@ for _, name in Config.fixture.markerNames do
 end
 for index, position in positions do
 	for _, part in solids do
-		expect(not overlaps(position + roblox.Vector3.new(0, 0.5, 0), body, part.CFrame.Position, part.Size), `position {index} clear of {part.Name}`)
+		expect(
+			not overlaps(position + roblox.Vector3.new(0, 0.5, 0), body, part.CFrame.Position, part.Size),
+			`position {index} clear of {part.Name}`
+		)
 	end
 end
 
@@ -163,7 +166,10 @@ local origin = roblox.Vector3.new(spawn.CFrame.Position.X, 3, spawn.CFrame.Posit
 expect(not blocked(origin, at("Human_Open_A")), "near target visible from spawn")
 expect(not blocked(origin, at("Human_Open_B")), "far target visible from spawn")
 for _, name in { "Human_Unavailable", "Human_Controlled" } do
-	expect(not blocked(origin, at(name)) and (at(name) - origin).Magnitude < 100, name .. " is otherwise eligible")
+	expect(
+		not blocked(origin, at(name)) and (at(name) - origin).Magnitude < 100,
+		name .. " is otherwise eligible"
+	)
 end
 expect(blocked(origin, at("Human_Occluded")), "occluded target hidden from spawn")
 expect((at("Human_Occluded") - origin).Magnitude < 100, "occluded target within 100 studs")

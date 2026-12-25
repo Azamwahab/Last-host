@@ -28,14 +28,17 @@ type Fields = {
 export type CameraTransition = typeof(setmetatable({} :: Fields, CameraTransition))
 
 function CameraTransition.new(settings: Settings): CameraTransition
-	return setmetatable({
-		mode = "idle" :: "idle",
-		targetId = nil,
-		_settings = settings,
-		_since = 0,
-		_blendStart = nil,
-		_duration = 0,
-	} :: Fields, CameraTransition)
+	return setmetatable(
+		{
+			mode = "idle" :: "idle",
+			targetId = nil,
+			_settings = settings,
+			_since = 0,
+			_blendStart = nil,
+			_duration = 0,
+		} :: Fields,
+		CameraTransition
+	)
 end
 
 function CameraTransition.hold(self: CameraTransition, now: number)

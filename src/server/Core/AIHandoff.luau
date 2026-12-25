@@ -28,12 +28,15 @@ type Fields = {
 export type AIHandoff = typeof(setmetatable({} :: Fields, AIHandoff))
 
 function AIHandoff.new(registry: HostRegistry.HostRegistry, driver: Driver, log: (string) -> ()): AIHandoff
-	return setmetatable({
-		_registry = registry,
-		_driver = driver,
-		_log = log,
-		_active = {},
-	} :: Fields, AIHandoff)
+	return setmetatable(
+		{
+			_registry = registry,
+			_driver = driver,
+			_log = log,
+			_active = {},
+		} :: Fields,
+		AIHandoff
+	)
 end
 
 function AIHandoff.isCurrent(self: AIHandoff, lease: Lease): boolean
