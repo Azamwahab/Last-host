@@ -239,12 +239,17 @@ end
 
 -- Bodies -----------------------------------------------------------------------------
 
-function PossessionService.addBody(self: PossessionService, spec: HostRegistry.BodySpec): (Body?, string?)
+-- With deferAI the caller grants AI itself once the rig is fully set up.
+function PossessionService.addBody(
+	self: PossessionService,
+	spec: HostRegistry.BodySpec,
+	deferAI: boolean?
+): (Body?, string?)
 	if self._closed then
 		return nil, "session closed"
 	end
 	local body, err = self._deps.registry:register(spec)
-	if body then
+	if body and not deferAI then
 		self._deps.handoff:grant(body.id)
 	end
 	return body, err
@@ -258,6 +263,10 @@ function PossessionService.bodyLost(self: PossessionService, bodyId: string, rea
 		return
 	end
 	local controller = body.controller
+	-- Death is reported by several signals; only the first one acts.
+	if reason == "Dead" and controller.kind == "Unavailable" and controller.reason == "Dead" then
+		return
+	end
 	self._deps.handoff:revoke(bodyId)
 	if reason == "Removed" then
 		registry:remove(bodyId)

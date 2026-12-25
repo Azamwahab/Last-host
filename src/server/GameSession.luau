@@ -1,13 +1,16 @@
 --!strict
 -- Wires one session: registry, possession, players and engine signals.
 
+local PhysicsService = game:GetService("PhysicsService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local AIHandoff = require("./Core/AIHandoff")
+local Director = require("./Core/AI/Director")
 local CombatService = require("./Core/CombatService")
 local HostFactory = require("./Engine/HostFactory")
 local HostRegistry = require("./Core/HostRegistry")
+local RobloxAI = require("./Engine/RobloxAI")
 local PossessionService = require("./Core/PossessionService")
 local RobloxBodies = require("./Engine/RobloxBodies")
 local RobloxCombat = require("./Engine/RobloxCombat")
@@ -24,9 +27,11 @@ export type HostOptions = {
 	ammo: { [string]: number }?,
 	equipment: { string }?,
 	unavailableReason: string?,
+	starting: boolean?, -- a joining player's body is never refused by the AI budget
 }
 
 local RECONCILE_INTERVAL = 1
+local HOST_GROUP = "LastHostHosts"
 
 local GameSession = {}
 GameSession.__index = GameSession
@@ -37,6 +42,7 @@ type Fields = {
 	possession: PossessionService.PossessionService,
 	handoff: AIHandoff.AIHandoff,
 	combat: CombatService.CombatService,
+	ai: Director.Director,
 	-- Optional observer for test tools.
 	onDamage: ((report: CombatService.DamageReport) -> ())?,
 	_vitals: Vitals.Vitals,
@@ -52,6 +58,27 @@ export type GameSession = typeof(setmetatable({} :: Fields, GameSession))
 
 local function log(message: string)
 	warn(`[LastHost] {message}`)
+end
+
+-- Bodies pass through each other, so a crowd cannot seal a doorway. World geometry
+-- still collides with them.
+local function registerHostGroup()
+	if not PhysicsService:IsCollisionGroupRegistered(HOST_GROUP) then
+		PhysicsService:RegisterCollisionGroup(HOST_GROUP)
+	end
+	PhysicsService:CollisionGroupSetCollidable(HOST_GROUP, HOST_GROUP, false)
+end
+
+local function joinHostGroup(model: Model)
+	local function assignGroup(item: Instance)
+		if item:IsA("BasePart") then
+			item.CollisionGroup = HOST_GROUP
+		end
+	end
+	for _, item in model:GetDescendants() do
+		assignGroup(item)
+	end
+	model.DescendantAdded:Connect(assignGroup)
 end
 
 function GameSession.new(id: string): GameSession
@@ -71,7 +98,16 @@ function GameSession.new(id: string): GameSession
 	local playerOf: { [string]: Player } = {}
 	local self: GameSession
 
-	local handoff = AIHandoff.new(registry, RobloxBodies.newIdleDriver(), log)
+	registerHostGroup()
+	local director: Director.Director
+	local handoff = AIHandoff.new(registry, {
+		start = function(body, lease)
+			director:start(body, lease)
+		end,
+		stop = function(body)
+			director:stop(body)
+		end,
+	}, log)
 	local bodyEngine = RobloxBodies.newEngine(registry, function(consciousnessId)
 		return playerOf[consciousnessId]
 	end)
@@ -105,16 +141,18 @@ function GameSession.new(id: string): GameSession
 		end,
 	})
 	local random = Random.new()
+	local combatEngine = RobloxCombat.newEngine(
+		registry,
+		bodyEngine,
+		PossessionProtocol.bodyIdAttribute,
+		Config.combat.shotHeight
+	)
+	local shotBudget, shotWindow = 0, 0
 	local combat = CombatService.new({
 		registry = registry,
 		handoff = handoff,
 		vitals = vitals,
-		engine = RobloxCombat.newEngine(
-			registry,
-			bodyEngine,
-			PossessionProtocol.bodyIdAttribute,
-			Config.combat.shotHeight
-		),
+		engine = combatEngine,
 		settings = Config.combat,
 		weapons = Config.weapons,
 		classOf = function(classId)
@@ -133,10 +171,76 @@ function GameSession.new(id: string): GameSession
 				combatEvent:FireClient(player, event)
 			end
 		end,
+		onShot = function(body, weaponId, shots)
+			director:shot(body)
+			if body.controller.kind ~= "AI" then
+				return
+			end
+			-- Presentation only, and capped so a firefight cannot flood clients.
+			local second = math.floor(os.clock())
+			if second ~= shotWindow then
+				shotWindow, shotBudget = second, Config.npcPresentation.shotEventsPerSecond
+			end
+			if shotBudget > 0 then
+				shotBudget -= 1
+				combatEvent:FireAllClients({
+					type = "NpcShot",
+					sessionId = id,
+					bodyId = body.id,
+					weapon = weaponId,
+					shots = shots,
+				})
+			end
+		end,
 		onDamage = function(report)
+			director:damaged(report.attackerId, report.targetId, report.applied)
 			if self.onDamage then
 				self.onDamage(report)
 			end
+		end,
+		log = log,
+	})
+
+	director = Director.new({
+		registry = registry,
+		handoff = handoff,
+		combat = combat,
+		engine = RobloxAI.newEngine(hosts, combatEngine, bodyEngine, Config.ai.playerWalkSpeed, {
+			controlled = PossessionProtocol.aiAttribute,
+			phase = PossessionProtocol.phaseAttribute,
+		}),
+		settings = Config.ai,
+		weapons = Config.weapons,
+		classOf = function(classId)
+			return Config.hostClasses[classId]
+		end,
+		now = os.clock,
+		random = function()
+			return random:NextNumber()
+		end,
+		observers = function()
+			local positions = {}
+			for _, player in playerOf do
+				local character = player.Character
+				local root = character and character:FindFirstChild("HumanoidRootPart")
+				if root and root:IsA("BasePart") then
+					local at = root.Position
+					table.insert(positions, { x = at.X, y = at.Y, z = at.Z })
+				end
+			end
+			return positions
+		end,
+		-- A player's own body stays, even dead: the camera and later rescue rely on it.
+		keepCorpse = function(body)
+			for _, player in playerOf do
+				if player.Character == body.handle then
+					return true
+				end
+			end
+			return false
+		end,
+		removeBody = function(bodyId)
+			self:removeBody(bodyId)
 		end,
 		log = log,
 	})
@@ -147,6 +251,7 @@ function GameSession.new(id: string): GameSession
 		possession = possession,
 		handoff = handoff,
 		combat = combat,
+		ai = director,
 		onDamage = nil,
 		_vitals = vitals,
 		onEvent = nil,
@@ -193,6 +298,12 @@ function GameSession.new(id: string): GameSession
 	end)
 	task.spawn(function()
 		while not self._closed do
+			task.wait(Config.ai.updateInterval)
+			director:update()
+		end
+	end)
+	task.spawn(function()
+		while not self._closed do
 			task.wait(RECONCILE_INTERVAL)
 			possession:reconcile()
 		end
@@ -211,6 +322,10 @@ function GameSession.spawnHost(
 	assert(class, `unknown host class {classId}`)
 	local settings: HostOptions = options or {}
 	local health = settings.health or class.maxHealth
+	if not settings.starting and not self.ai:canSpawn(class.faction) then
+		log(`{classId} not created: the {class.faction} budget is full`)
+		return nil
+	end
 
 	local model = HostFactory.create(classId, health, class.maxHealth, position, self._hosts)
 	if not model then
@@ -241,7 +356,7 @@ function GameSession.spawnHost(
 			equipment = equipment,
 		},
 		unavailableReason = settings.unavailableReason,
-	})
+	}, true)
 	if not body then
 		log(`could not register {classId}: {err}`)
 		model:Destroy()
@@ -249,6 +364,7 @@ function GameSession.spawnHost(
 	end
 	model:SetAttribute(PossessionProtocol.bodyIdAttribute, body.id)
 
+	joinHostGroup(model)
 	RobloxCombat.showWeapon(body)
 
 	-- Without an explicit owner, a nearby client could be given an AI body's physics.
@@ -269,6 +385,8 @@ function GameSession.spawnHost(
 			self.possession:bodyLost(body.id, "Removed")
 		end
 	end)
+	-- Last: AI starts only once the rig, physics, weapon and connections are ready.
+	self.handoff:grant(body.id)
 	return body
 end
 
@@ -281,7 +399,7 @@ function GameSession.addPlayer(self: GameSession, player: Player, position: Vect
 	self._consciousnessOf[player] = consciousness.id
 	self._playerOf[consciousness.id] = player
 
-	local body = self:spawnHost(Config.startingClass, position)
+	local body = self:spawnHost(Config.startingClass, position, { starting = true })
 	if not body then
 		log(`{player.Name} has no starting body`)
 		return
@@ -302,6 +420,29 @@ function GameSession.removePlayer(self: GameSession, player: Player)
 		self._playerOf[consciousnessId] = nil
 		self.possession:removeConsciousness(consciousnessId)
 		self.combat:forget(consciousnessId)
+	end
+end
+
+-- Takes a body out of the session and destroys its rig.
+function GameSession.removeBody(self: GameSession, bodyId: string)
+	local body = self.registry:get(bodyId)
+	if body then
+		local model = body.handle :: Model
+		self.possession:bodyLost(bodyId, "Removed")
+		model:Destroy()
+	end
+end
+
+-- Removes every body no player is using. For encounter restarts.
+function GameSession.clearNpcs(self: GameSession)
+	for _, body in self.registry:all() do
+		local used = false
+		for _, player in self._playerOf do
+			used = used or player.Character == body.handle
+		end
+		if not used then
+			self:removeBody(body.id)
+		end
 	end
 end
 

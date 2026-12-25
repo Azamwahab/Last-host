@@ -25,6 +25,8 @@ export type Engine = {
 	raycast: (shooter: Body, origin: Vec, direction: Vec, range: number) -> Hit?,
 	distance: (source: Body, target: Body) -> number?,
 	hasLineOfSight: (source: Body, target: Body) -> boolean,
+	-- Nothing solid between the two torsos, so a low wall stops a melee attack.
+	hasReach: (source: Body, target: Body) -> boolean,
 	showWeapon: (body: Body) -> (),
 }
 
@@ -83,6 +85,8 @@ export type Dependencies = {
 	random: () -> number,
 	emit: (consciousnessId: string, event: { [string]: any }) -> (),
 	onDamage: ((DamageReport) -> ())?,
+	-- Every accepted shot, player or AI, for hearing and presentation.
+	onShot: ((body: Body, weaponId: string, shots: { { from: Vec, to: Vec, hit: boolean } }) -> ())?,
 	log: (string) -> (),
 }
 
@@ -323,6 +327,9 @@ local function fire(self: CombatService, body: Body, weaponId: string, aim: Vec)
 		})
 	end
 
+	if deps.onShot then
+		deps.onShot(body, weaponId, shots)
+	end
 	local hits = {}
 	for _, targetId in order do
 		local target = deps.registry:get(targetId)
@@ -491,6 +498,14 @@ function CombatService.reloadAsAI(self: CombatService, lease: AIHandoff.Lease): 
 	return actAsAI(self, lease, "Reload", nil)
 end
 
+function CombatService.equipAsAI(self: CombatService, lease: AIHandoff.Lease, weaponId: string): Result
+	local body = leased(self, lease)
+	if not body then
+		return { ok = false, code = "StaleController" }
+	end
+	return act(self, body, "Equip", weaponId, nil)
+end
+
 function CombatService.meleeAsAI(self: CombatService, lease: AIHandoff.Lease, targetId: string): Result
 	local deps = self._deps
 	local body = leased(self, lease)
@@ -519,7 +534,7 @@ function CombatService.meleeAsAI(self: CombatService, lease: AIHandoff.Lease, ta
 	local distance = deps.engine.distance(body, target)
 	if not distance or not (distance <= attack.range) then
 		return { ok = false, code = "OutOfRange" }
-	elseif not deps.engine.hasLineOfSight(body, target) then
+	elseif not deps.engine.hasLineOfSight(body, target) or not deps.engine.hasReach(body, target) then
 		return { ok = false, code = "Obstructed" }
 	end
 	body.state.nextFireAt = deps.now() + attack.interval

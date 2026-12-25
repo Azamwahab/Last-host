@@ -102,6 +102,22 @@ function ConfigValidator.validate(config: any): { string }
 		end
 	end
 
+	local ai = config.ai
+	if type(ai) ~= "table" or type(ai.nav) ~= "table" or type(ai.walker) ~= "table" or type(ai.human) ~= "table" then
+		table.insert(errors, "ai, ai.nav, ai.walker and ai.human must be tables")
+	else
+		local groups: { [string]: { [string]: any } } =
+			{ ai = ai, ["ai.nav"] = ai.nav, ["ai.walker"] = ai.walker, ["ai.human"] = ai.human }
+		for name, group in groups do
+			for key, value in group do
+				if type(value) ~= "table" then
+					check(isPositive(value), `{name}.{key} must be a positive number`)
+				end
+			end
+		end
+		check(ai.walker.chaseSpeed < ai.playerWalkSpeed, "walkers must be slower than a player host")
+	end
+
 	local classes = config.hostClasses
 	if type(classes) ~= "table" then
 		table.insert(errors, "hostClasses must be a table")

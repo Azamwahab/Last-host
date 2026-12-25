@@ -32,6 +32,21 @@ local function describe(classId: string): HumanoidDescription
 	return description
 end
 
+-- A slight stoop and head tilt so infected read differently at a distance.
+local function slouch(model: Model)
+	local offsets = {
+		{ part = "UpperTorso", joint = "Waist", angle = CFrame.Angles(math.rad(-12), 0, 0) },
+		{ part = "Head", joint = "Neck", angle = CFrame.Angles(math.rad(-6), 0, math.rad(10)) },
+	}
+	for _, offset in offsets do
+		local part = model:FindFirstChild(offset.part)
+		local joint = part and part:FindFirstChild(offset.joint)
+		if joint and joint:IsA("Motor6D") then
+			joint.C0 *= offset.angle
+		end
+	end
+end
+
 -- Yields. Returns nil if a valid R15 rig could not be created.
 function HostFactory.create(
 	classId: string,
@@ -66,6 +81,9 @@ function HostFactory.create(
 				humanoid.BreakJointsOnDeath = false
 				humanoid.MaxHealth = maxHealth
 				humanoid.Health = health
+				if classId == "Walker" then
+					slouch(model)
+				end
 				model:PivotTo(CFrame.new(position))
 				model.Parent = parent
 				return model

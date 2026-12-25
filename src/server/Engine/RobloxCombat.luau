@@ -9,6 +9,7 @@ local Workspace = game:GetService("Workspace")
 local CombatService = require("../Core/CombatService")
 local HostRegistry = require("../Core/HostRegistry")
 local PossessionService = require("../Core/PossessionService")
+local RigLookup = require("../Core/RigLookup")
 
 type Body = HostRegistry.Body
 type Vec = CombatService.Vec
@@ -106,15 +107,31 @@ function RobloxCombat.newEngine(
 		if not result then
 			return nil
 		end
-		local model = result.Instance:FindFirstAncestorOfClass("Model")
-		local bodyId = model and model:GetAttribute(bodyIdAttribute)
+		local model, bodyId = RigLookup.find(result.Instance, bodyIdAttribute)
 		-- The attribute only locates the body; it must be the rig the registry holds.
-		local found = if type(bodyId) == "string" then registry:get(bodyId) else nil
+		local found = if bodyId then registry:get(bodyId) else nil
 		return {
 			position = toVec(result.Position),
 			distance = result.Distance,
 			bodyId = if found and found.handle == model then found.id else nil,
 		}
+	end
+
+	function engine.hasReach(source: Body, target: Body): boolean
+		local from, to = rootOf(source), rootOf(target)
+		if not from or not to then
+			return false
+		end
+		local rigs: { Instance } = {}
+		for _, body in registry:all() do
+			table.insert(rigs, body.handle)
+		end
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.FilterDescendantsInstances = rigs
+		params.IgnoreWater = true
+		params.RespectCanCollide = true
+		return Workspace:Raycast(from.Position, to.Position - from.Position, params) == nil
 	end
 
 	engine.distance = bodies.distance

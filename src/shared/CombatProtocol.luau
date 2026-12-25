@@ -11,6 +11,8 @@
 	- Apply a state only for the current bodyId and generation, and only if its version is
 	  not older than the last applied.
 	- Rate-limited requests get no reply.
+
+	NpcShot is sent to every player for presentation only and carries no combat state.
 ]]
 
 export type Vec = { x: number, y: number, z: number }
@@ -39,13 +41,14 @@ export type BodyCombatState = {
 }
 
 export type CombatEvent = {
-	type: "Fired" | "State" | "Rejected",
+	type: "Fired" | "State" | "Rejected" | "NpcShot",
 	sessionId: string,
+	bodyId: string?, -- NpcShot: the shooter
 	requestId: number?,
 	code: string?,
 	lastRequestId: number?,
 	state: BodyCombatState?,
-	shots: { { from: Vec, to: Vec, hit: boolean } }?, -- Fired only
+	shots: { { from: Vec, to: Vec, hit: boolean } }?, -- Fired and NpcShot
 	hits: { { bodyId: string, damage: number, killed: boolean } }?, -- Fired only
 }
 

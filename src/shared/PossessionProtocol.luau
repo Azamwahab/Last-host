@@ -57,6 +57,8 @@ local PossessionProtocol = {
 	queryName = "QueryPossession",
 	hostsFolderName = "Hosts",
 	bodyIdAttribute = "BodyId",
+	aiAttribute = "AIControlled", -- true while the server drives the rig
+	phaseAttribute = "AIPhase", -- "windup" or "recover" during an infected attack
 	rejectionCodes = {
 		"SessionClosed",
 		"RateLimited",

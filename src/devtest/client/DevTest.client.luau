@@ -34,6 +34,14 @@ local COMMAND_KEYS = {
 	[Enum.KeyCode.H] = "InfectedAttacksPlayer",
 	[Enum.KeyCode.J] = "InfectedAttacksAI",
 	[Enum.KeyCode.K] = "AIShoots",
+	[Enum.KeyCode.M] = "Encounter",
+	[Enum.KeyCode.Z] = "Fixtures",
+	[Enum.KeyCode.T] = "ToggleAI",
+	[Enum.KeyCode.G] = "Barricade",
+	[Enum.KeyCode.L] = "KillNearestAI",
+	[Enum.KeyCode.Y] = "EmptyMagazine",
+	[Enum.KeyCode.U] = "DrainAmmo",
+	[Enum.KeyCode.F] = "AIStatus",
 }
 local BURST_SIZE = 10
 

@@ -12,7 +12,6 @@
 
 local Workspace = game:GetService("Workspace")
 
-local AIHandoff = require("../Core/AIHandoff")
 local HostRegistry = require("../Core/HostRegistry")
 local PossessionService = require("../Core/PossessionService")
 
@@ -120,20 +119,6 @@ function RobloxBodies.newEngine(
 	end
 
 	return engine
-end
-
--- P1 placeholder: released bodies stand still. P2-AI-01 replaces this driver.
-function RobloxBodies.newIdleDriver(): AIHandoff.Driver
-	return {
-		start = function(body: Body, _lease: AIHandoff.Lease)
-			local _, humanoid = rigOf(body)
-			if humanoid then
-				humanoid:Move(Vector3.zero)
-				humanoid.Jump = false
-			end
-		end,
-		stop = function(_body: Body) end,
-	}
 end
 
 return RobloxBodies

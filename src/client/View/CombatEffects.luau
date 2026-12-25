@@ -65,6 +65,25 @@ function CombatEffects.shot(self: CombatEffects, model: Model?, kickDegrees: num
 	end
 end
 
+-- A shot fired by an AI host: muzzle, tracers and impacts only, no local feedback.
+function CombatEffects.npcShot(
+	self: CombatEffects,
+	model: Model?,
+	shots: { any },
+	reducedMotion: boolean,
+	maxDistance: number
+)
+	local muzzle = muzzleOf(model)
+	local camera = workspace.CurrentCamera
+	if not muzzle or not camera or (muzzle.WorldPosition - camera.CFrame.Position).Magnitude > maxDistance then
+		return
+	end
+	if not reducedMotion then
+		speck(muzzle.WorldPosition, 0.35, TRACER, FLASH_SECONDS)
+	end
+	self:result(model, shots)
+end
+
 function CombatEffects.result(_self: CombatEffects, model: Model?, shots: { any })
 	local muzzle = muzzleOf(model)
 	for _, shot in shots do

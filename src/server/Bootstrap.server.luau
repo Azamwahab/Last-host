@@ -9,6 +9,7 @@ local RunService = game:GetService("RunService")
 local shared = ReplicatedStorage:WaitForChild("LastHostShared")
 local Config = require(shared:WaitForChild("Config"))
 local ConfigValidator = require(shared:WaitForChild("ConfigValidator"))
+local Encounter = require("./Encounter")
 local GameSession = require("./GameSession")
 
 local errors = ConfigValidator.validate(Config)
@@ -32,6 +33,8 @@ local session = GameSession.new(HttpService:GenerateGUID(false))
 local devTest = script.Parent and script.Parent:FindFirstChild("DevTest")
 if devTest and devTest:IsA("ModuleScript") and Config.isTestFixture and RunService:IsStudio() then
 	task.spawn((require :: any)(devTest).start, session, markers)
+else
+	task.spawn(Encounter.start, session)
 end
 
 local function onPlayerAdded(player: Player)

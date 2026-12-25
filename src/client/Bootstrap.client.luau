@@ -19,6 +19,7 @@ local HudModel = require("./Core/HudModel")
 local Input = require("./View/Input")
 local Layout = require("./Core/Layout")
 local Movement = require("./View/Movement")
+local NpcView = require("./View/NpcView")
 local PossessionClient = require("./Core/PossessionClient")
 local Targeting = require("./Core/Targeting")
 
@@ -62,6 +63,10 @@ local cameraController =
 	CameraController.new(CameraTransition.new(Config.control), presentation, findModel)
 local highlights = Highlights.new()
 local movement = Movement.new(presentation.animations)
+local npcView = NpcView.new(presentation.animations, Config.npcPresentation, {
+	controlled = Protocol.aiAttribute,
+	phase = Protocol.phaseAttribute,
+})
 local isTouch = false
 local hud: Hud.Hud
 local render: () -> ()
@@ -311,6 +316,15 @@ eventRemote.OnClientEvent:Connect(function(event: any)
 	render()
 end)
 combatEvent.OnClientEvent:Connect(function(event: any)
+	if event.type == "NpcShot" then
+		effects:npcShot(
+			findModel(event.bodyId),
+			event.shots,
+			GuiService.ReducedMotionEnabled,
+			Config.npcPresentation.maxDistance
+		)
+		return
+	end
 	combat:handle(event)
 	render()
 end)
@@ -367,6 +381,8 @@ RunService.Heartbeat:Connect(function(delta)
 		if character then character:GetAttribute(Protocol.bodyIdAttribute) :: string? else nil
 	)
 	updateCandidates()
+	-- NPC animation first: it releases the body this player just took.
+	npcView:update(hostsFolder(), player.Character, GuiService.ReducedMotionEnabled)
 	local model = controlledModel()
 	movement:update(model)
 	if model and cameraController:isIdle() then

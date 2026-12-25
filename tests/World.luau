@@ -43,9 +43,15 @@ function World.new(sessionId: string?)
 		start = function(body, lease)
 			world.aiStarts[body.id] = (world.aiStarts[body.id] or 0) + 1
 			body.handle.lease = lease
+			if world.director then
+				world.director:start(body, lease)
+			end
 		end,
 		stop = function(body)
 			world.aiStops[body.id] = (world.aiStops[body.id] or 0) + 1
+			if world.director then
+				world.director:stop(body)
+			end
 		end,
 	}, function(message)
 		table.insert(world.logs, message)
@@ -157,6 +163,9 @@ function World.new(sessionId: string?)
 			hasLineOfSight = function(_, target)
 				return not target.handle.occluded
 			end,
+			hasReach = function(_, target)
+				return not target.handle.behindLowWall
+			end,
 			showWeapon = function(body)
 				world.shown[body.handle] = body.state.equipped
 			end,
@@ -182,8 +191,16 @@ function World.new(sessionId: string?)
 				world.deliverCombat(event)
 			end
 		end,
+		onShot = function(body)
+			if world.director then
+				world.director:shot(body)
+			end
+		end,
 		onDamage = function(report)
 			table.insert(world.reports, report)
+			if world.director then
+				world.director:damaged(report.attackerId, report.targetId, report.applied)
+			end
 		end,
 		log = function(message)
 			table.insert(world.logs, message)

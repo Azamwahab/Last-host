@@ -4,7 +4,7 @@
 
 local Config = {
 	projectName = "LAST HOST",
-	candidateId = "P2-COMBAT-01",
+	candidateId = "P2-AI-01",
 	-- Confirmed creator decision: standard R15 humans and regular infected.
 	requiredRig = "R15",
 	-- Isolated test fixture: no DataStores, products or live services.
@@ -121,6 +121,99 @@ local Config = {
 		shotHeight = 1.5, -- shot origin above the root part
 		maxAimDistance = 5000,
 		unansweredTimeout = 1.5, -- client only
+	},
+
+	-- Provisional AI values. Speeds are studs per second, times are seconds.
+	ai = {
+		updateInterval = 0.1,
+		thinkInterval = 0.4,
+		maxThinksPerUpdate = 6,
+		dormantInterval = 2,
+		dormantDistance = 150, -- from every player
+		sightChecks = 4, -- nearest candidates tested for sight per decision
+		maxConcurrentPaths = 3,
+		maxPathsPerUpdate = 2,
+		separationRadius = 3.5,
+		maxHumans = 10, -- living bodies; draft budgets, not measured device limits
+		maxZombies = 24,
+		maxCorpses = 10,
+		corpseSeconds = 20,
+		noiseSeconds = 4,
+		maxNoises = 12,
+		unreachableSeconds = 6,
+		arenaRadius = 52, -- flee points stay inside the test arena
+		playerWalkSpeed = 16, -- restored when a player takes a body
+		nav = {
+			arriveRadius = 3,
+			waypointRadius = 2.5,
+			replanInterval = 1,
+			replanDistance = 8,
+			clearInterval = 0.5,
+			stuckSeconds = 1.5,
+			stuckDistance = 1.5,
+			maxStuck = 3,
+			maxPathFailures = 3,
+		},
+		walker = {
+			sightRange = 70,
+			hearingRange = 100,
+			wanderSpeed = 5,
+			chaseSpeed = 9.5,
+			wanderDelay = 3,
+			wanderRadius = 12,
+			windup = 0.6,
+			recovery = 0.6,
+			loseSightSeconds = 4,
+			memorySeconds = 6, -- how long damage keeps drawing it
+			damageForFullThreat = 20,
+			switchMargin = 1.25, -- a new target must score this much higher
+			weights = { proximity = 1, damage = 0.8, noise = 0.4 },
+		},
+		human = {
+			sightRange = 50,
+			walkSpeed = 10,
+			fleeSpeed = 15,
+			fleeDistance = 24,
+			threatRadius = 14,
+			retreatHealth = 0.35,
+			outnumberedCount = 3, -- infected within threatRadius
+			reactionTime = 0.5,
+			engageRange = 40,
+			preferredRange = 20,
+			burst = 3,
+			burstPause = 0.9,
+			idleDelay = 3,
+			patrolRadius = 8,
+		},
+	},
+
+	-- Client-side NPC presentation limits, and the server's cap on NPC shot events.
+	npcPresentation = {
+		maxDistance = 150,
+		maxAnimated = 20,
+		maxAttackOutlines = 8,
+		shotEventsPerSecond = 20,
+		walkerAnimationRate = 0.75,
+	},
+
+	-- The live test-arena encounter. Walkers start far from the player spawn.
+	encounter = {
+		humans = {
+			{ classId = "Soldier", position = { -6, 3, 16 } },
+			{ classId = "PoliceOfficer", position = { 10, 3, 16 } },
+			{ classId = "Civilian", position = { -20, 3, 0 } },
+			{ classId = "Civilian", position = { 26, 3, -20 } },
+		},
+		walkers = {
+			{ 0, 3, -50 },
+			{ 12, 3, -48 },
+			{ -12, 3, -46 },
+			{ 50, 3, -30 },
+			{ 48, 3, -18 },
+			{ -48, 3, -38 },
+			{ -40, 3, -12 },
+			{ 30, 3, -44 },
+		},
 	},
 
 	fixture = {

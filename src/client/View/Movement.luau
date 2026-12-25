@@ -25,11 +25,21 @@ export type Movement = typeof(setmetatable({} :: Fields, Movement))
 
 export type Ids = { idle: string, walk: string, run: string, jump: string, fall: string }
 
+-- One budget for every rig, so a missing clip is reported once rather than per NPC.
+local budget = AssetBudget.new(MAX_ATTEMPTS, BACKOFF, function(clip, reason)
+	warn(`[LastHost] animation "{clip}" unavailable: {reason}`)
+end)
+local preloaded = false
+
 -- Asks once whether each clip can be downloaded, so a missing permission is reported.
-local function preload(self: Movement)
+local function preload(ids: { [string]: string })
+	if preloaded then
+		return
+	end
+	preloaded = true
 	local animations: { Instance } = {}
 	local clipOf: { [string]: string } = {}
-	for clip, id in self._ids do
+	for clip, id in ids do
 		local animation = Instance.new("Animation")
 		animation.AnimationId = id
 		clipOf[id] = clip
@@ -40,7 +50,7 @@ local function preload(self: Movement)
 			ContentProvider:PreloadAsync(animations, function(contentId, status)
 				local clip = clipOf[contentId]
 				if clip and status == Enum.AssetFetchStatus.Failure then
-					self._budget:disable(clip, "download failed")
+					budget:disable(clip, "download failed")
 				end
 			end)
 		end)
@@ -53,11 +63,9 @@ function Movement.new(ids: Ids): Movement
 		_model = nil,
 		_tracks = {},
 		_current = nil,
-		_budget = AssetBudget.new(MAX_ATTEMPTS, BACKOFF, function(clip, reason)
-			warn(`[LastHost] animation "{clip}" unavailable: {reason}`)
-		end),
+		_budget = budget,
 	} :: Fields, Movement)
-	preload(self)
+	preload(self._ids)
 	return self
 end
 
@@ -95,8 +103,9 @@ local function trackFor(self: Movement, animator: Animator, clip: string): Anima
 	return loaded
 end
 
--- Pass nil to stop. Safe to call every tick.
-function Movement.update(self: Movement, model: Model?)
+-- Pass nil to stop. Safe to call every tick. A rig owned elsewhere does not replicate its
+-- humanoid state reliably, so remote rigs are judged by velocity alone.
+function Movement.update(self: Movement, model: Model?, rateScale: number?, remote: boolean?)
 	if model ~= self._model then
 		stopAll(self)
 		self._model = model
@@ -113,8 +122,8 @@ function Movement.update(self: Movement, model: Model?)
 	end
 
 	local velocity = root.AssemblyLinearVelocity
-	local choice =
-		Locomotion.choose(Vector3.new(velocity.X, 0, velocity.Z).Magnitude, humanoid:GetState().Name)
+	local state = if remote then "Running" else humanoid:GetState().Name
+	local choice = Locomotion.choose(Vector3.new(velocity.X, 0, velocity.Z).Magnitude, state)
 	local track = trackFor(self, animator, choice.clip)
 	if not track then
 		return
@@ -127,7 +136,7 @@ function Movement.update(self: Movement, model: Model?)
 		track:Play(FADE)
 		self._current = choice.clip
 	end
-	track:AdjustSpeed(choice.rate)
+	track:AdjustSpeed(choice.rate * (rateScale or 1))
 end
 
 return Movement

@@ -76,6 +76,8 @@ for _, path in
 		"Core/Locomotion",
 		"Core/CombatClient",
 		"Core/Recoil",
+		"Core/NpcPresentation",
+		"View/NpcView",
 		"Core/AssetBudget",
 		"View/CombatEffects",
 		"View/CameraController",
@@ -167,5 +169,27 @@ expect(blocked(origin, at("Human_Occluded")), "occluded target hidden from spawn
 expect((at("Human_Occluded") - origin).Magnitude < 100, "occluded target within 100 studs")
 expect((at("Human_Open_A") - origin).Magnitude < 100, "near target within 100 studs")
 expect((at("Human_Open_B") - origin).Magnitude > 100, "far target beyond 100 studs")
+
+-- The live encounter starts clear of geometry and away from the player spawn
+local spawnAt = roblox.Vector3.new(spawn.CFrame.Position.X, 3, spawn.CFrame.Position.Z)
+local starts: { any } = {}
+for _, entry in Config.encounter.humans do
+	table.insert(starts, { position = entry.position, walker = false })
+end
+for _, position in Config.encounter.walkers do
+	table.insert(starts, { position = position, walker = true })
+end
+for index, start in starts do
+	local position = roblox.Vector3.new(table.unpack(start.position))
+	for _, part in solids do
+		expect(
+			not overlaps(position + roblox.Vector3.new(0, 0.5, 0), body, part.CFrame.Position, part.Size),
+			`encounter start {index} clear of {part.Name}`
+		)
+	end
+	if start.walker then
+		expect((position - spawnAt).Magnitude >= 40, `walker {index} starts away from the player`)
+	end
+end
 
 print(`build.spec: {passed} checks passed ({path})`)
