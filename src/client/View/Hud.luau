@@ -37,6 +37,7 @@ type Fields = {
 	_cycle: TextButton,
 	_cancel: TextButton,
 	_hint: TextLabel,
+	_reticle: TextLabel,
 }
 export type Hud = typeof(setmetatable({} :: Fields, Hud))
 
@@ -126,8 +127,26 @@ function Hud.new(parent: Instance, callbacks: Callbacks): Hud
 	hint.TextXAlignment = Enum.TextXAlignment.Center
 	hint.TextStrokeTransparency = 0.5
 
+	-- Marks the aim point used to rank targets. It ignores insets so that it sits at the
+	-- true centre of the camera view.
+	local aim = Instance.new("ScreenGui")
+	aim.Name = "LastHostReticle"
+	aim.ResetOnSpawn = false
+	aim.ScreenInsets = Enum.ScreenInsets.None
+	local reticle = label(aim, false)
+	reticle.AnchorPoint = Vector2.new(0.5, 0.5)
+	reticle.Position = UDim2.fromScale(0.5, 0.5)
+	reticle.Size = UDim2.fromOffset(20, 20)
+	reticle.TextSize = 20
+	reticle.TextXAlignment = Enum.TextXAlignment.Center
+	reticle.TextStrokeTransparency = 0.5
+	reticle.Text = "+"
+	reticle.Visible = false
+	aim.Parent = parent
+
 	local self = setmetatable({
 		gui = gui,
+		_reticle = reticle,
 		_host = card(gui),
 		_target = card(gui),
 		_equipment = equipment,
@@ -210,6 +229,8 @@ function Hud.render(self: Hud, model: HudModel.Model, layout: Layout.Layout, isT
 		control.TextSize = math.floor(14 * scale)
 		place(control, pair[2] :: Layout.Rect)
 	end
+
+	self._reticle.Visible = model.targeting
 
 	self._hint.Visible = model.hint ~= ""
 	self._hint.Text = model.hint
