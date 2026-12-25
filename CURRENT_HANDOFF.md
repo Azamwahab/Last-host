@@ -21,7 +21,7 @@
 - **Required before public testing:** server-side movement validation. A client that fakes its movement can still choose where it dies and from where it possesses.
 - Never run in the engine across six tasks; defects in rig setup, ownership, movement or pathfinding would affect everything built on them.
 - 40 rigs may be too many for the target phone. Limits are configuration, not measurements.
-- Buildings, outfits and weapons are native parts. They need approved textures, clothing, faces, animations and sounds to reach the intended quality; asset sites were blocked in this environment.
+- Buildings, outfits and weapons are native parts. They need approved textures, clothing, faces, animations and sounds to reach the intended quality. Candidates with real IDs are in `ASSET_MANIFEST.md`; none is approved or imported.
 
 **Next:** creator reviews, then runs `PENDING_STUDIO_TESTS.md` from D1, with the city checklists V, L and H. Proposed next task P2-PROTOTYPE-01 (repeatable five-minute encounter), not authorized.
 

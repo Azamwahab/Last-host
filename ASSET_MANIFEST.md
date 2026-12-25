@@ -12,7 +12,7 @@ Prefer high-quality permitted existing assets to hundreds of custom Parts, with 
 | ANIM_FALL | Animation | Roblox, `507767968` | same | engine Animate script | R15 | STUDIO-PENDING |
 
 ## P2-VISUAL-01 (25 December 2026)
-No external asset was imported and no asset ID was added. Creator Store pages and asset files (`create.roblox.com`, `apis.roblox.com`, `assetdelivery.roblox.com`) and the free model sites `poly.pizza` and `kenney.nl` were blocked by this cloud environment's network settings, so no candidate could be reviewed.
+No external asset was imported and no asset ID was added. The asset sites were blocked while the slice was built; the creator allowed them afterwards, and the candidates below were found then.
 
 | Item | Source | Class |
 |---|---|---|
@@ -26,6 +26,35 @@ None of these contain scripts. **Missing, needs approved assets:**
 - **Audio:** gunfire for three weapons, reloading, zombie groans, zombie attacks, footsteps, urban ambience, possession, emergency transfer.
 - **Animation:** infected walk and attack, weapon hold, reload, hit, death.
 - **Looks:** shirts, trousers, faces and hair for humans and infected; weapon meshes; wall, road and dirt textures; decals.
+
+### Candidates for creator approval
+**None is approved, imported or referenced by the game.** IDs, names, creators, prices and script counts were read from the public Creator Store search on 25 December 2026. Nobody has listened to or opened them. All are listed free. Terms of use, permission for this experience and quality must be checked in Studio before approval.
+
+Sounds by `ProSoundEffects` (user 7462895450, verified):
+
+| Need | Candidate IDs |
+|---|---|
+| Pistol | `9117402631` Pistol Single Shots 5 |
+| Assault rifle | `9113198012` Assault Rifle 1; `9114551929` Galil Assault Rifle 6 |
+| Shotgun | `9112912106` 12 Gauge Shotgun 1; `9112910245` 12 Gauge Pump Action Shotgun 4 |
+| Reload | `9113104176` Ammo Magazine 1; `9117396156` Pistol Clip 2 |
+| Zombie groan | `9113989593` Creature Vocals 1; `9116967966` Monster Vocals 6 |
+| Zombie attack | `9113989720` Creature Vocal Spider Growls 2; `9113502506` Body Hits 8 for the impact |
+| Urban ambience | `9112759731` City Night Ambience 3 (62 s) |
+| Possession | `9116411685` Magic Swoosh Fast Zooming Pass Bys 18 |
+| Emergency transfer | `9112775629` Eerie Presence 2 |
+| Footsteps | None suitable found |
+
+Models by `Roblox` (user 1). Script counts are the store's own:
+
+| Model | Triangles | Scripts | Assessment |
+|---|---|---|---|
+| `6418277837` City Building Pack | 517,932 in 682 meshes | 0 | Best fit; take single buildings, the whole pack is too heavy |
+| `13168370735` Modular Building Kit - Modern City | 796,055 in 3,025 meshes | 8 | Useful for P4; remove scripts, take single modules |
+| `6418230807` Police Car | 18,969 in 52 meshes | 14 | Remove scripts; heavy for a parked prop on a phone |
+| `4842207161` Auto Rifle | 5,511 in 15 meshes | 48 | Mesh only; remove all scripts and check its style |
+
+Kenney's Car Kit page states CC0, but its models would have to be uploaded to Roblox by the creator. Poly Pizza, and later Kenney, refused automated requests. No clothing, face or infected animation was searched for in depth; those gaps remain open.
 
 ### Measured static complexity
 From `lune run tests/environment.spec --report` and the source; not a performance result.

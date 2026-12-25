@@ -10,7 +10,7 @@ Current design baseline: v1.2 (25 Dec 2026; skill-pack addition). Status: P1 pos
 | Accepted implementation baseline | P0 `9ad21f5`, P1 `60c54d2` and `25bc0b2`, P2 combat `0bba519`, P2 AI `23bf14b`, P2 survival `b9d6a0d`, provisionally accepted for cloud work (Studio pending). P2-VISUAL not yet accepted |
 | Studio | Not available in cloud; engine checks pending |
 | Physical device | Redmi Note 12 Pro 4G, no measurements |
-| Asset intake | No imported models, textures or sounds; asset sites blocked in the cloud environment. Five Roblox default animation IDs, provisionally retained |
+| Asset intake | No imported models, textures or sounds; candidates await approval in `ASSET_MANIFEST.md`. Five Roblox default animation IDs, provisionally retained |
 | Next gate | Creator review and Studio run of the P0–P2 checklists. Full P0–P2 engine/visual gate before P3 |
 
 ## Authoritative files
