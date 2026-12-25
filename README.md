@@ -2,7 +2,7 @@
 
 Roblox zombie possession roguelite. *Your body is disposable. Your consciousness isn't.*
 
-**Status:** P1 possession and controls, not yet tested in Studio. Q possess, C next, X cancel. Current state: `CURRENT_HANDOFF.md`; document map: `PROJECT_INDEX.md`.
+**Status:** P1 possession and P2 combat foundation, not yet tested in Studio. Q possess, C next, X cancel, LMB fire, R reload, V swap. Current state: `CURRENT_HANDOFF.md`; document map: `PROJECT_INDEX.md`.
 
 ## Build and check
 Install the versions in `rokit.toml` with [Rokit](https://github.com/rojo-rbx/rokit) (`rokit install`), or with Cargo:

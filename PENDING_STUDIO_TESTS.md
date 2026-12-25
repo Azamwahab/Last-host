@@ -1,5 +1,5 @@
 # Deferred Roblox Studio verification queue
-S01–S07 are **STUDIO-PENDING** (source `7998a7b`, test place SHA-256 `890aa2ab9c3a…`); S15 applies partly (controls and HUD). S08–S18 are otherwise **NOT IMPLEMENTED / NOT RUN**. As relevant candidate becomes available, change to STUDIO-PENDING, then actual pass/fail/blocked with build/commit, environment, date, evidence and issue. This is a test plan, not evidence.
+S01–S09 are **STUDIO-PENDING** (source `0bba519`, test place SHA-256 `09f865744fcc…`); S09 covers the attack interfaces only, not AI behavior; S15 applies to the current controls and HUD. S10–S18 are otherwise **NOT IMPLEMENTED / NOT RUN**. As relevant candidate becomes available, change to STUDIO-PENDING, then actual pass/fail/blocked with build/commit, environment, date, evidence and issue. This is a test plan, not evidence.
 
 | ID | Phase | Ordinary Studio / device check | Required observation |
 |---|---|---|---|
@@ -29,10 +29,10 @@ Open `build/LastHost-Test.rbxlx` in Studio on a local copy; do not publish. Keep
 
 | # | Do | Expect |
 |---|---|---|
-| D1 | Press Play | `server ready`, `client ready`, `[DevTest] ready`, no errors. You are a police officer; notice "Preparing host" may show briefly |
+| D1 | Press Play | `server ready`, `client ready`, `[DevTest] ready`, no errors. You are a police officer; notice "Preparing host" may show briefly. Three grey-green infected stand still (one near the soldier, one north, one east) |
 | D2 | Walk, run, jump, rotate and zoom | Default controls; idle/walk/run/jump/fall animate; camera sits slightly over the right shoulder |
-| D3 | Read the HUD | Lower left: "Police Officer", HP 100 / 100, Infection 0%. Lower right: "Pistol  12". Bottom center: POSSESS [Q]. No default health bar |
-| D4 | Face the soldier, press Q | Cyan outline on eligible visible hosts only; stronger outline and ▼ on the selection; small + at screen center; top panel shows class, HP 97/150, infection 12%, Assault Rifle 17 |
+| D3 | Read the HUD | Lower left: "Police Officer", HP 100 / 100, Infection 0%. Lower right: "Pistol", 12 / 48. Bottom center: POSSESS [Q]. No default health bar |
+| D4 | Face the soldier, press Q | Cyan outline on eligible visible hosts only; stronger outline and ▼ on the selection; crosshair at the pointer; top panel shows class, HP 97/150, infection 12%, "Assault Rifle  17, Shotgun  4" |
 | D5 | Aim at another eligible host; press C | Selection follows the aim; C cycles and the choice stays |
 | D6 | Do nothing for 3 s; also open and press X | Outlines and panel disappear |
 | D7 | Select the soldier, press Q | Camera glides to the soldier in about 0.6 s with no snap; brief cyan link; HUD changes to Soldier 97/150; button counts down from 6 s |
@@ -41,7 +41,7 @@ Open `build/LastHost-Test.rbxlx` in Studio on a local copy; do not publish. Keep
 | D10 | Aim away from all hosts, press Q, then Q | "No eligible host in view"; nothing moves |
 | D11 | Wait 6 s, return to the police officer | Same body, same HP and ammo; soldier stands idle where you left it |
 | D12 | Keys (wait 6 s between successes): 1 soldier, 0 start, 2 far, 3 wall, 4 disabled, 5 occupied | 1 and 0 transfer; "Out of range", "No line of sight", "Host unavailable", "Host already controlled"; camera and input stay usable |
-| D13 | R, then B, after any request | Server refuses (`StaleRequest`), a few replies then silence; no transfer, input stays usable |
+| D13 | P, then B, after any request | Server refuses (`StaleRequest`), a few replies then silence; no transfer, input stays usable |
 | D14 | Reset Character | "Host lost", HUD host panels hide, button shows NO LINK; no respawn |
 
 ## Mobile checklist (S07, S15)
@@ -49,13 +49,44 @@ Use Studio device emulation (640×360 and 720×400 landscape), then the Redmi No
 
 | # | Do | Expect |
 |---|---|---|
-| M1 | Start | Joystick lower left and jump lower right remain usable; host panel and equipment upper left; POSSESS above the jump button |
+| M1 | Start | Joystick lower left and jump lower right remain usable; host and weapon panels upper left; POSSESS above the jump button |
 | M2 | Drag the right half to look, move with the joystick | Camera and movement work as usual; HUD does not block the drag |
 | M3 | Tap POSSESS | NEXT and ✕ appear beside it; button reads CONFIRM; no key hints |
 | M4 | Tap NEXT, then ✕ | Selection cycles; ✕ closes targeting |
 | M5 | Tap POSSESS twice on a visible host | Transfer as in D7; joystick and jump control the new body |
 | M6 | Rotate or resize the screen | Layout re-flows; no overlap; nothing under notches or the top bar; only one set of buttons |
 | M7 | Enable Reduce Motion in Roblox settings and transfer | Camera cuts instantly; no link effect |
+
+## Combat checklist (S08, S09)
+Damage lines print in Output as `damage B1 -> B7 base=25 x1 = 25 hp=75`. N restores the three infected. Attack keys: H infected bites you, J infected bites the nearest AI host, K an AI host shoots. A bite needs the infected within 6 studs, so stand beside the one near the soldier.
+
+| # | Do | Expect |
+|---|---|---|
+| C1 | Move the mouse; open and close the Roblox menu; toggle Shift Lock | Crosshair follows the pointer and replaces the cursor; cursor returns in the menu; centred under Shift Lock |
+| C2 | Click once on an infected | 12 → 11, one tracer, brief flash, small kick that settles back, ✕ marker, damage `x1 = 25` |
+| C3 | Hold the button | Pistol fires once per click |
+| C4 | Hit one infected four times | "✕ DOWN", damage line reaches hp=0; its body no longer blocks shots or takes damage |
+| C5 | Empty the magazine, click again | Red 0 and "RELOAD"; click starts a 1.4 s bar; then 12 with 12 less reserve |
+| C6 | R with a partial magazine; click during the reload | Reload runs; no shots; reserve drops only by the rounds loaded |
+| C7 | Possess the soldier; hold fire | HP 97/150, 17 / 90; continuous fire at about 8 rounds a second; stops on release |
+| C8 | V | Shotgun 4 / 24, held block changes; one shot per click, eight tracers, damage up to 96 |
+| C9 | Start a reload, then V, or leave with Q; return | Reload cancelled; magazine and reserve unchanged |
+| C10 | Return to the officer | Same magazine, reserve and HP as when left |
+| C11 | Beside the near infected, H | Your HP −10 (`x1`), outline on your host panel, HUD updates without possessing |
+| C12 | As officer beside the soldier, J | Soldier takes `x0.2 = 2` |
+| C13 | K | `x0.15`: 2.7 from the soldier's rifle, 3.75 from a pistol |
+| C14 | Possess the soldier, then H, then J | You take `x1 = 10` at once; the officer now takes `x0.2 = 2` |
+| C15 | Press Q to target, then click; click during the camera glide | No shot and no ammunition used |
+| C16 | Shoot toward an infected behind a wall; shoot another human | Shot stops at the wall; humans take no damage |
+| C17 | H until you die | "Host lost", weapon panel and crosshair hide, clicking does nothing |
+
+## Combat on touch (M8–M11)
+| # | Do | Expect |
+|---|---|---|
+| M8 | Look right of screen | FIRE above jump, RELOAD beside it, SWAP only with two weapons; none overlap POSSESS or the centre |
+| M9 | Drag to aim, tap FIRE | Shot goes to the centre crosshair |
+| M10 | Move with one thumb while holding FIRE; slide off the button, then lift | Both work together; automatic fire stops on lift |
+| M11 | Reduce Motion on, fire | No flash or camera kick; tracers and hit marker remain |
 
 ## Unverified engine behavior to watch
 | ID | Question | Failure sign |
@@ -71,6 +102,12 @@ Use Studio device emulation (640×360 and 720×400 landscape), then the Redmi No
 | E09 | Two-player local server, both request one host (S05) | Both control it, or no reply |
 | E10 | Player leaves: body stays as an idle host | Errors in Output |
 | E11 | Nothing is missing because the engine never loads a character | Missing sounds or interface; touch controls absent |
-| E12 | Camera transition near walls | Obvious clipping or disorientation |
+| E12 | Transfer to a host around a corner or behind a wall from your view | Camera glides through geometry instead of cutting |
+| E13 | Shots land where the crosshair points | Offset hits, hits on your own rig |
+| E14 | Host turns toward the aim while firing, then turns normally again | Jitter, sliding, stuck facing |
+| E15 | Humanoid health matches the damage lines; reset and falls still end the host | Double damage, health drifting |
+| E16 | Held block follows the right hand and does not push or weigh down the host | Floating, clipping badly, physics jolts |
+| E17 | Recoil returns to the starting pitch | Camera creeps upward |
+| E18 | No `animation ... unavailable` warning, or exactly one per clip | Repeated warnings, asset permission errors |
 
-After death there is no way back yet; stop and press Play again. Report each ID as pass or fail with Output text or a short recording.
+After death there is no way back yet (N does not revive you); stop and press Play again. Report each ID as pass or fail with Output text or a short recording.

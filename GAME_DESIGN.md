@@ -23,6 +23,13 @@ Controls added in P1-CONTROL-01, open to creator change:
 - The host closest to the aim is preselected until the player cycles.
 - No targeting during cooldown. The camera moves to the new host in 0.6 s, instantly with Reduce Motion.
 
+Choices made in P2-COMBAT-01, open to creator change (values in `src/shared/Config.luau`):
+- Magazine / reserve / damage: pistol 12 / 48 / 25, rifle 30 / 90 / 18, shotgun 6 / 24 / 12 × 8 pellets. Infected target: 100 HP, 10 damage per bite.
+- Full-magazine reload for all three. Switching, losing control or death cancels it; a rejected transfer does not.
+- No friendly fire: humans cannot damage humans.
+- Soldiers keep the assault rifle only; the test place gives one soldier a shotgun as well.
+- Desktop aims with the pointer (centre under Shift Lock), LMB fires, R reloads, V swaps.
+
 ## Proposed and pending
 See master for all values: 100 stud range, 6 s cooldown, 3 s emergency window, 15% AI outgoing/20% AI incoming damage, six human classes, four infected + boss, Runner/Brute compatibility, permanent research and session reset sync/energy, sample thresholds/RP, mission templates, difficulty/economy/failure values, eight draft SKUs, wave cadence/extraction/shelter penalty. Treat all as provisional; do not silently finalize or discard. See art specs for proposed palette, map dimensions, fictional urban setting, R15 variant colors and optional animations. P2 proposed fixed ~160×160 slice, police frontage, enterable convenience store, street/alley, 3 representative weapons, Walker-first and 5-minute encounter. Do not implement full infection/mutation/progression before scheduled phases. Preserve neutral fixture for diagnosis.
 

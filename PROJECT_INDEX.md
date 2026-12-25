@@ -1,17 +1,17 @@
 # LAST HOST — Project index
-Current design baseline: v1.2 (25 Dec 2026; skill-pack addition). Status: P1 possession, controls and basic HUD BUILD-VERIFIED with simulated tests; everything in-engine STUDIO-PENDING.
+Current design baseline: v1.2 (25 Dec 2026; skill-pack addition). Status: P1 possession and the P2 combat foundation BUILD-VERIFIED with simulated tests; everything in-engine STUDIO-PENDING.
 
 | Item | Current state |
 |---|---|
-| Active task | P1-CONTROL-01 complete in cloud; stopped for creator review. P2 not authorized |
+| Active task | P2-COMBAT-01 complete in cloud; stopped for creator review. No later task authorized |
 | Cloud scope | P0–P2 only, one approved package at a time |
-| Source repository/branch/commit | `Azamwahab/Last-host` (private), branch `claude/kind-darwin-ps9lxv`, source candidate `7998a7b` |
-| Place/build artifacts | `build/LastHost.rbxlx` (SHA-256 `033236c96d0e6640aee658e9677ef1d9e62d706fb569dd0f91e78d87dd199113`) and Studio test place `build/LastHost-Test.rbxlx` (`890aa2ab9c3ad75a0551c2cd06a386e373f5f75ea17dd05c76bb65ba29628d5c`); ignored by Git, reproducible with `scripts/verify.sh` |
-| Accepted implementation baseline | P0 `9ad21f5` and P1 host/possession `60c54d2`, provisionally accepted for cloud work (Studio pending). P1-CONTROL not yet accepted |
+| Source repository/branch/commit | `Azamwahab/Last-host` (private), branch `claude/kind-darwin-ps9lxv`, source candidate `0bba519` |
+| Place/build artifacts | `build/LastHost.rbxlx` (SHA-256 `5718ba13d36a2e7a34dacbd8e3fb18e5d51f8d7d128d46f95844be20501e3898`) and Studio test place `build/LastHost-Test.rbxlx` (`09f865744fcce3d43dab3629643befd3736c1c5ba359d1e9cd682886c7f9f081`); ignored by Git, reproducible with `scripts/verify.sh` |
+| Accepted implementation baseline | P0 `9ad21f5`, P1 host/possession `60c54d2` and P1 controls `25bc0b2`, provisionally accepted for cloud work (Studio pending). P2-COMBAT not yet accepted |
 | Studio | Not available in cloud; engine checks pending |
 | Physical device | Redmi Note 12 Pro 4G, no measurements |
-| Asset intake | No imported/approved assets |
-| Next gate | Creator review and Studio run of S01–S07 before P2. Full P0–P2 engine/visual gate before P3 |
+| Asset intake | No imported models, textures or sounds. Five Roblox default animation IDs, provisionally retained |
+| Next gate | Creator review and Studio run of S01–S09 before further P2 work. Full P0–P2 engine/visual gate before P3 |
 
 ## Authoritative files
 | File | Responsibility |

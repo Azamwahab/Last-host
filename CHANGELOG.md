@@ -1,4 +1,11 @@
 # Changelog
+## 2026-12-25 — P2-COMBAT-01 (`0bba519`)
+- Added server-authoritative combat: three weapons, per-body ammunition and reload, one health pathway, damage multipliers and lease-checked AI attack interfaces.
+- Added fire/reload/swap controls, crosshair, weapon HUD, tracers, impacts, flash and recoil; placeholder weapons and infected targets.
+- Camera transition now cuts instead of passing through walls; animation loading stops after three attempts and warns once.
+- Targeting now ranks hosts by the aim point (the pointer on desktop). Studio replay key moved from R to P.
+- Simulated tests and builds pass; Studio checks pending.
+
 ## 2026-12-25 — P1-CONTROL-01 (`7998a7b`)
 - Added the client controller, state sync, eligibility queries, Q/touch targeting, camera transition, HUD and movement clips.
 - Fixed: a failed rollback could leave the target's physics owned by the player. Recovery now fails closed and retries up to three times.

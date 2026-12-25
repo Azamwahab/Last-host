@@ -1,13 +1,13 @@
 # LAST HOST — Technical architecture
-## Actual structure (P1)
+## Actual structure
 | Source | Role |
 |---|---|
-| `src/shared` | `Config`, `ConfigValidator`, `PossessionProtocol` (network contract) |
-| `src/server/Core` | Pure logic without Roblox APIs: `HostRegistry`, `Consciousness`, `AIHandoff`, `PossessionService` |
-| `src/server/Engine` | `RobloxBodies` (engine adapter), `HostFactory` (R15 rigs) |
+| `src/shared` | `Config`, `ConfigValidator`, `PossessionProtocol`, `CombatProtocol` (network contracts) |
+| `src/server/Core` | Pure logic without Roblox APIs: `HostRegistry`, `Consciousness`, `AIHandoff`, `PossessionService`, `CombatService`, `DamageRules`, `Vitals` |
+| `src/server/Engine` | `RobloxBodies`, `RobloxCombat` (engine adapters), `HostFactory` (R15 rigs) |
 | `src/server/GameSession`, `Bootstrap` | Wires one session per server; players join it as separate consciousnesses |
-| `src/client/Core` | Pure client logic: `PossessionClient`, `Targeting`, `CameraTransition`, `HudModel`, `Layout`, `Locomotion` |
-| `src/client/View` | Roblox adapters: `CameraController`, `Highlights`, `Hud`, `Input`, `Movement` |
+| `src/client/Core` | Pure client logic: `PossessionClient`, `CombatClient`, `Targeting`, `CameraTransition`, `HudModel`, `Layout`, `Locomotion`, `Recoil`, `AssetBudget` |
+| `src/client/View` | Roblox adapters: `CameraController`, `Highlights`, `Hud`, `Input`, `Movement`, `CombatEffects` |
 | `src/client/Bootstrap`, `ControllerHandle` | One controller per client; default Roblox movement and camera outside transfers |
 | `src/character/Health` | Empty script that replaces default health regeneration |
 | `src/world/TestFixture.model.json` | Workspace/TestFixture |
@@ -17,7 +17,7 @@ Two Rojo projects share the source: `default.project.json` (main) and `test.proj
 
 ## Ownership model
 - **Identity:** body `<session>:B<n>`, consciousness `<session>:C<n>`, transfer `<session>:T<n>`. Never reused within a session.
-- **Body state:** health, max health, infection, ammo and equipment live on the body. Session resources, progression and cooldown live on the consciousness. A transfer copies neither.
+- **Body state:** health, max health, infection, equipment, equipped weapon, magazine, reserve, reload and fire cadence live on the body. Infected are bodies too, with `possessable = false`. Session resources, progression and cooldown live on the consciousness. A transfer copies neither.
 - **Controllers:** `AI → Player | Unavailable`, `Player → AI | Unavailable`, `Unavailable → AI` only when the reason is `Disabled`. Every change raises the body's generation.
 - **AI leases:** AI may act only through `AIHandoff:run(lease, step)`. A lease is valid for one generation, so delayed callbacks cannot move a possessed body. P2-AI-01 supplies the real driver.
 
@@ -36,6 +36,17 @@ Defined in `src/shared/PossessionProtocol.luau`. Three remotes: `RequestPossessi
 - `Targets` is a server dry run of the same checks; the client only filters it by camera visibility and orders it by aim. The request is validated again.
 - One request in flight; a 3 s timeout releases input. `ControllerHandle` shares the single request sequence with the Studio test keys.
 - Camera: hold on request, blend on confirmation, restore on rejection, timeout or missing rig. No body is moved for it.
+
+## Combat
+- **Request:** `RequestCombat` carries `requestId`, session, body, controller generation, action (`Fire`, `Reload`, `Equip`), weapon and, for fire, an aim point. No damage or hit is accepted from a client. Separate sequence and rate limit from possession.
+- **Checks:** sender's consciousness is `Active` with no pending transfer; body and generation match; alive; weapon equipped; no reload; cadence; ammunition; finite aim.
+- **Shot:** origin is 1.5 studs above the server-observed root; spread is rolled on the server; hit results are validated against the registry; pellet damage is summed per body.
+- **Health:** `Vitals` is the only pathway. The registry is authoritative and the Humanoid mirrors it; losses reported by the engine (reset, fall) enter the same pathway and gains are overwritten.
+- **Multipliers:** `DamageRules` reads each controller at the moment of damage.
+- **Reload:** stored on the body with the controller generation; a reload from an earlier generation is discarded without loading.
+- **AI:** `fireAsAI`, `reloadAsAI` and `meleeAsAI` require a current `AIHandoff` lease. P2-AI-01 will call them.
+- **State updates:** every reply carries the body's combat state; changes made by others are sent at most once per 0.1 s. Clients keep the highest `version` for the current body and generation.
+- **Client:** one combat controller, suppressed while targeting, transferring or without a confirmed character. It predicts only the magazine count.
 
 ## Failure handling
 Each engine call in a rollback runs independently. If the source cannot be restored, nobody controls anything (`Faulted`, character cleared) and `reconcile()` retries up to three times. A body whose physics cannot be returned to the server is disabled until a retry succeeds.
