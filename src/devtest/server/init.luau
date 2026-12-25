@@ -50,6 +50,9 @@ function DevTest.start(session: any, markers: Instance)
 	assert(RunService:IsStudio(), "DevTest must not run outside Studio")
 
 	session.onEvent = function(_, event)
+		if event.type == "Snapshot" or event.type == "Targets" then
+			return
+		end
 		print(`[DevTest] {event.type} {event.code or ""} request={event.requestId or "-"}`)
 		if event.type ~= "TransferRejected" then
 			dump(session)

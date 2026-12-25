@@ -30,7 +30,10 @@ expect(
 	"replaced characters are not destroyed"
 )
 local remotes = find(game:GetService("ReplicatedStorage"), "LastHostRemotes"):GetChildren()
-expect(#remotes == 2, "only the two possession remotes exist")
+expect(#remotes == 3, "only the three possession remotes exist")
+
+local health = find(game:GetService("StarterPlayer"), "StarterCharacterScripts", "Health")
+expect(health.ClassName == "Script", "default health regeneration is replaced")
 
 -- Test tools exist only in the test place
 local function countDevTest(place: any): number
@@ -46,7 +49,7 @@ expect(countDevTest(game) == 0, "main build has no test tools")
 local testPlace = roblox.deserializePlace(fs.readFile(testPath))
 expect(countDevTest(testPlace) == 3, "test build has the server and client test tools")
 expect(
-	#find(testPlace:GetService("ReplicatedStorage"), "LastHostRemotes"):GetChildren() == 2,
+	#find(testPlace:GetService("ReplicatedStorage"), "LastHostRemotes"):GetChildren() == 3,
 	"test build adds no remotes"
 )
 
@@ -61,6 +64,26 @@ local server = find(game:GetService("ServerScriptService"), "LastHostServer", "B
 expect(server.ClassName == "Script", "server bootstrap is a Script")
 local client = find(game:GetService("StarterPlayer"), "StarterPlayerScripts", "LastHostClient", "Bootstrap")
 expect(client.ClassName == "LocalScript", "client bootstrap is a LocalScript")
+local clientRoot = find(game:GetService("StarterPlayer"), "StarterPlayerScripts", "LastHostClient")
+for _, path in
+	{
+		"ControllerHandle",
+		"Core/PossessionClient",
+		"Core/Targeting",
+		"Core/CameraTransition",
+		"Core/HudModel",
+		"Core/Layout",
+		"Core/Locomotion",
+		"View/CameraController",
+		"View/Highlights",
+		"View/Hud",
+		"View/Input",
+		"View/Movement",
+	}
+do
+	local module = find(clientRoot, table.unpack(path:split("/")))
+	expect(module.Source == fs.readFile(`src/client/{path}.luau`), path .. " matches source")
+end
 
 -- Fixture
 local workspace = game:GetService("Workspace")

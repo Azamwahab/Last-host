@@ -21,6 +21,8 @@ export type HostOptions = {
 	unavailableReason: string?,
 }
 
+local RECONCILE_INTERVAL = 1
+
 local GameSession = {}
 GameSession.__index = GameSession
 
@@ -46,9 +48,10 @@ function GameSession.new(id: string): GameSession
 	local remotes = ReplicatedStorage:WaitForChild(PossessionProtocol.folderName)
 	local requestRemote = remotes:WaitForChild(PossessionProtocol.requestName) :: RemoteEvent
 	local eventRemote = remotes:WaitForChild(PossessionProtocol.eventName) :: RemoteEvent
+	local queryRemote = remotes:WaitForChild(PossessionProtocol.queryName) :: RemoteEvent
 
 	local hosts = Instance.new("Folder")
-	hosts.Name = "Hosts"
+	hosts.Name = PossessionProtocol.hostsFolderName
 	hosts.Parent = workspace
 
 	local registry = HostRegistry.new(id)
@@ -101,6 +104,21 @@ function GameSession.new(id: string): GameSession
 			end
 		end)
 	)
+	table.insert(
+		self._connections,
+		queryRemote.OnServerEvent:Connect(function(player: Player, payload: any)
+			local consciousnessId = self._consciousnessOf[player]
+			if consciousnessId then
+				possession:query(consciousnessId, payload)
+			end
+		end)
+	)
+	task.spawn(function()
+		while not self._closed do
+			task.wait(RECONCILE_INTERVAL)
+			possession:reconcile()
+		end
+	end)
 	return self
 end
 

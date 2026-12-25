@@ -1,0 +1,90 @@
+--!strict
+-- Plays Roblox's default R15 movement clips on the controlled rig. Server-created rigs do
+-- not receive the default Animate script.
+
+local Locomotion = require("../Core/Locomotion")
+
+local FADE = 0.2
+
+local Movement = {}
+Movement.__index = Movement
+
+type Fields = {
+	_ids: { [string]: string },
+	_model: Model?,
+	_tracks: { [string]: AnimationTrack },
+	_current: string?,
+}
+export type Movement = typeof(setmetatable({} :: Fields, Movement))
+
+export type Ids = { idle: string, walk: string, run: string, jump: string, fall: string }
+
+function Movement.new(ids: Ids): Movement
+	return setmetatable({ _ids = ids :: any, _model = nil, _tracks = {}, _current = nil } :: Fields, Movement)
+end
+
+local function stopAll(self: Movement)
+	for _, track in self._tracks do
+		track:Stop(FADE)
+		track:Destroy()
+	end
+	self._tracks = {}
+	self._current = nil
+end
+
+local function trackFor(self: Movement, animator: Animator, clip: string): AnimationTrack?
+	local existing = self._tracks[clip]
+	if existing then
+		return existing
+	end
+	local animation = Instance.new("Animation")
+	animation.AnimationId = self._ids[clip]
+	local ok, track = pcall(function()
+		return animator:LoadAnimation(animation)
+	end)
+	if not ok then
+		return nil -- rig not ready or asset unavailable; try again later
+	end
+	local loaded = track :: AnimationTrack
+	loaded.Priority = Enum.AnimationPriority.Core
+	loaded.Looped = clip ~= "jump"
+	self._tracks[clip] = loaded
+	return loaded
+end
+
+-- Pass nil to stop. Safe to call every tick.
+function Movement.update(self: Movement, model: Model?)
+	if model ~= self._model then
+		stopAll(self)
+		self._model = model
+	end
+	if not model then
+		return
+	end
+	local humanoid = model:FindFirstChildOfClass("Humanoid")
+	local root = model:FindFirstChild("HumanoidRootPart")
+	local animator = humanoid and humanoid:FindFirstChildOfClass("Animator")
+	if not humanoid or not animator or not root or not root:IsA("BasePart") or humanoid.Health <= 0 then
+		stopAll(self)
+		return
+	end
+
+	local velocity = root.AssemblyLinearVelocity
+	local choice =
+		Locomotion.choose(Vector3.new(velocity.X, 0, velocity.Z).Magnitude, humanoid:GetState().Name)
+	local track = trackFor(self, animator, choice.clip)
+	if not track then
+		return
+	end
+	if self._current ~= choice.clip then
+		local previous = if self._current then self._tracks[self._current] else nil
+		if previous then
+			previous:Stop(FADE)
+		end
+		track:Play(FADE)
+		self._current = choice.clip
+	end
+	track:AdjustSpeed(choice.rate)
+end
+
+return Movement

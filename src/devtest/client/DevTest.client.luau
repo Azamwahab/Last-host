@@ -1,5 +1,9 @@
 --!strict
--- Studio-only keyboard client for the test bench. It sends ordinary possession requests.
+--[[
+	Studio-only keyboard shortcuts for the test bench. New requests go through the client's
+	own controller, so there is one request sequence. Replay and burst resend an already
+	used request, which the server must refuse.
+]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -15,6 +19,9 @@ local remotes = ReplicatedStorage:WaitForChild(Protocol.folderName)
 local requestRemote = remotes:WaitForChild(Protocol.requestName) :: RemoteEvent
 local eventRemote = remotes:WaitForChild(Protocol.eventName) :: RemoteEvent
 
+local client = script.Parent.Parent:WaitForChild("LastHostClient")
+local ControllerHandle = (require :: any)(client:WaitForChild("ControllerHandle"))
+
 local SLOT_KEYS = {
 	[Enum.KeyCode.One] = 1,
 	[Enum.KeyCode.Two] = 2,
@@ -24,26 +31,18 @@ local SLOT_KEYS = {
 }
 local BURST_SIZE = 10
 
-local sessionId: string? = nil
-local bodyId: string? = nil
 local startingBodyId: string? = nil
-local revision = 0
-local requestId = 0
-local lastRequest: { [string]: any }? = nil
 
 eventRemote.OnClientEvent:Connect(function(event: any)
-	if event.revision <= revision then
+	if event.type == "Targets" or event.type == "Snapshot" then
 		return
 	end
-	revision = event.revision
-	sessionId = event.sessionId
-	bodyId = event.bodyId
 	startingBodyId = startingBodyId or event.bodyId
 	print(`[DevTest client] {event.type} {event.code or ""} body={event.bodyId or "none"}`)
 end)
 
 local function bodyIdForSlot(slot: number): string?
-	local hosts = workspace:FindFirstChild("Hosts")
+	local hosts = workspace:FindFirstChild(Protocol.hostsFolderName)
 	for _, model in if hosts then hosts:GetChildren() else {} do
 		if model:GetAttribute("TestSlot") == slot then
 			return model:GetAttribute(Protocol.bodyIdAttribute) :: string?
@@ -53,18 +52,26 @@ local function bodyIdForSlot(slot: number): string?
 end
 
 local function request(targetId: string?)
-	if not targetId or not sessionId or not bodyId then
-		print("[DevTest client] no target or no controlled body")
+	local controller = ControllerHandle.controller
+	if not controller or not targetId then
+		print("[DevTest client] no target or controller")
 		return
 	end
-	requestId += 1
-	lastRequest = {
-		requestId = requestId,
-		sessionId = sessionId,
-		sourceBodyId = bodyId,
-		targetBodyId = targetId,
-	}
-	requestRemote:FireServer(lastRequest)
+	if not controller:requestTarget(targetId) then
+		print("[DevTest client] not sent: transfer pending, cooling down or no body")
+	end
+end
+
+local function resend(times: number)
+	local controller = ControllerHandle.controller
+	local payload = controller and controller.state.lastRequest
+	if not payload then
+		print("[DevTest client] nothing to resend")
+		return
+	end
+	for _ = 1, times do
+		requestRemote:FireServer(payload)
+	end
 end
 
 UserInputService.InputBegan:Connect(function(input, processed)
@@ -76,11 +83,9 @@ UserInputService.InputBegan:Connect(function(input, processed)
 		request(bodyIdForSlot(slot))
 	elseif input.KeyCode == Enum.KeyCode.Zero then
 		request(startingBodyId)
-	elseif input.KeyCode == Enum.KeyCode.R and lastRequest then
-		requestRemote:FireServer(lastRequest)
+	elseif input.KeyCode == Enum.KeyCode.R then
+		resend(1)
 	elseif input.KeyCode == Enum.KeyCode.B then
-		for _ = 1, BURST_SIZE do
-			request(bodyIdForSlot(1))
-		end
+		resend(BURST_SIZE)
 	end
 end)

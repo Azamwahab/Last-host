@@ -13,6 +13,9 @@
 				},
 				"PossessionEvent": {
 					"$className": "RemoteEvent"
+				},
+				"QueryPossession": {
+					"$className": "RemoteEvent"
 				}
 			}
 		},
@@ -31,6 +34,12 @@
 				},
 				"LastHostDevTest": {
 					"$path": "src/devtest/client"
+				}
+			},
+			"StarterCharacterScripts": {
+				"$className": "StarterCharacterScripts",
+				"Health": {
+					"$path": "src/character/Health.server.luau"
 				}
 			}
 		},

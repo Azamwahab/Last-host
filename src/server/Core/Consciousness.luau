@@ -6,7 +6,7 @@ export type Phase =
 	"Disembodied" -- controls no body
 	| "Active"
 	| "Committing" -- inside the non-yielding commit step
-	| "Faulted" -- engine state could not be reconciled; transfers are frozen
+	| "Faulted" -- recovery failed; controls nothing until a bounded retry succeeds
 
 export type Consciousness = {
 	id: string,
@@ -21,8 +21,12 @@ export type Consciousness = {
 	lastRequestId: number,
 	requestTokens: number,
 	tokensUpdatedAt: number,
+	queryTokens: number,
+	queryTokensUpdatedAt: number,
 	revision: number,
 	pendingTransferId: string?,
+	-- Set while Faulted: the body to try to restore, and attempts made.
+	recovery: { bodyId: string, attempts: number }?,
 }
 
 local Consciousness = {}
@@ -32,7 +36,8 @@ function Consciousness.new(
 	sessionId: string,
 	userId: number,
 	requestTokens: number,
-	now: number
+	now: number,
+	queryTokens: number
 ): Consciousness
 	return {
 		id = id,
@@ -45,8 +50,11 @@ function Consciousness.new(
 		lastRequestId = 0,
 		requestTokens = requestTokens,
 		tokensUpdatedAt = now,
+		queryTokens = queryTokens,
+		queryTokensUpdatedAt = now,
 		revision = 0,
 		pendingTransferId = nil,
+		recovery = nil,
 	}
 end
 

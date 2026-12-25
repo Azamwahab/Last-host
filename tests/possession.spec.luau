@@ -1,145 +1,16 @@
 -- Simulated tests: the engine is a test double. Passing here says nothing about real
 -- Player.Character, physics or network ownership behavior.
-local AIHandoff = require("../src/server/Core/AIHandoff")
 local Config = require("../src/shared/Config")
-local HostRegistry = require("../src/server/Core/HostRegistry")
 local PossessionProtocol = require("../src/shared/PossessionProtocol")
-local PossessionService = require("../src/server/Core/PossessionService")
+local World = require("./World")
 
-local checks, tests = 0, 0
-local function expect(condition: any, label: string)
-	assert(condition, "FAILED: " .. label)
-	checks += 1
-end
-local function equal(actual: any, expected: any, label: string)
-	expect(actual == expected, `{label} (expected {expected}, got {actual})`)
-end
+local tests = 0
+local expect, equal = World.expect, World.equal
+local newWorld = World.new
 
 local knownCodes = {}
 for _, code in PossessionProtocol.rejectionCodes do
 	knownCodes[code] = true
-end
-
-local function newWorld(sessionId: string?)
-	local world: any = {
-		time = 1000,
-		events = {},
-		logs = {},
-		character = {}, -- consciousnessId -> rig, like Player.Character
-		owner = {}, -- rig -> consciousnessId, like network ownership
-		aiStarts = {},
-		aiStops = {},
-		requestId = {},
-		onAttach = nil,
-	}
-	local registry = HostRegistry.new(sessionId or "S")
-	world.registry = registry
-	world.handoff = AIHandoff.new(registry, {
-		start = function(body, lease)
-			world.aiStarts[body.id] = (world.aiStarts[body.id] or 0) + 1
-			body.handle.lease = lease
-		end,
-		stop = function(body)
-			world.aiStops[body.id] = (world.aiStops[body.id] or 0) + 1
-		end,
-	}, function(message)
-		table.insert(world.logs, message)
-	end)
-	world.service = PossessionService.new({
-		registry = registry,
-		handoff = world.handoff,
-		engine = {
-			isReady = function(body)
-				return body.handle.ready
-			end,
-			distance = function(a, b)
-				return if a.handle.x and b.handle.x then math.abs(a.handle.x - b.handle.x) else nil
-			end,
-			hasLineOfSight = function(_, target)
-				return not target.handle.occluded
-			end,
-			attach = function(id, body)
-				if world.onAttach then
-					world.onAttach(id, body)
-				end
-				world.character[id] = body.handle
-				world.owner[body.handle] = id
-			end,
-			detach = function(body)
-				world.owner[body.handle] = nil
-			end,
-		},
-		settings = Config.possession,
-		isClassPermitted = function(classId)
-			return classId ~= "Forbidden"
-		end,
-		now = function()
-			return world.time
-		end,
-		emit = function(id, event)
-			event.to = id
-			table.insert(world.events, event)
-		end,
-		log = function(message)
-			table.insert(world.logs, message)
-		end,
-	})
-
-	function world.body(x: number, options: any?): any
-		local o = options or {}
-		return assert(world.service:addBody({
-			classId = o.classId or "Civilian",
-			handle = { x = x, ready = true, occluded = o.occluded },
-			state = {
-				health = o.health or 80,
-				maxHealth = 80,
-				infection = o.infection or 0,
-				ammo = o.ammo or {},
-				equipment = o.equipment or {},
-			},
-			unavailableReason = o.unavailable,
-		}))
-	end
-	function world.player(body: any): any
-		local who = world.service:addConsciousness(1)
-		assert(world.service:embody(who.id, body.id), "embody")
-		return who
-	end
-	function world.ask(who: any, target: any, overrides: any?): any
-		world.requestId[who.id] = (world.requestId[who.id] or 0) + 1
-		local source = registry:bodyOf(who.id)
-		local request: any = {
-			requestId = world.requestId[who.id],
-			sessionId = registry.sessionId,
-			sourceBodyId = if source then source.id else "none",
-			targetBodyId = target.id,
-		}
-		for key, value in overrides or {} do
-			request[key] = value
-		end
-		return request
-	end
-	function world.wait(seconds: number)
-		world.time += seconds
-	end
-	-- One controller per body, one body per consciousness, engine agrees with the registry.
-	function world.checkOwnership(label: string)
-		local seen = {}
-		for _, body in registry:all() do
-			if body.controller.kind == "Player" then
-				local id = body.controller.consciousnessId
-				expect(not seen[id], `{label}: consciousness controls one body`)
-				seen[id] = true
-				equal(registry:bodyOf(id), body, `{label}: ownership index`)
-				equal(world.character[id], body.handle, `{label}: character matches`)
-				equal(world.owner[body.handle], id, `{label}: physics owner matches`)
-				expect(not world.handoff:isCurrent(body.handle.lease or {}), `{label}: no AI on player body`)
-			else
-				equal(world.owner[body.handle], nil, `{label}: free body has no client owner`)
-			end
-		end
-	end
-	return world
 end
 
 local function test(name: string, run: () -> ())
@@ -415,17 +286,121 @@ test("bodies lost during the engine step", function()
 	equal(who.phase, "Disembodied", "no body is invented")
 	equal(w.registry:bodyOf(who.id), nil, "no control remains")
 
-	w = newWorld()
-	a, b = w.body(0), w.body(1)
-	who = w.player(a)
-	w.onAttach = function()
+end)
+
+-- Every engine call fails for a while: nobody may be left half in control.
+local function brokenEngine(): (any, any, any, any)
+	local w = newWorld()
+	local a, b = w.body(0, { health = 33 }), w.body(1, { health = 44 })
+	local who = w.player(a)
+	w.onAttach = function(id, body)
+		if body == b then
+			w.character[id] = b.handle -- partial change before the failure
+			w.owner[b.handle] = id
+		end
 		error("engine is broken")
 	end
 	equal(w.service:request(who.id, w.ask(who, b)).code, "TransferFailed", "rollback also fails")
-	equal(who.phase, "Faulted", "transfers freeze")
-	expect(w.registry:bodyOf(who.id) == a and b.controller.kind == "AI", "ownership is still exclusive")
+	return w, a, b, who
+end
+
+test("failed rollback leaves nothing half owned", function()
+	local w, a, b, who = brokenEngine()
+	equal(who.phase, "Faulted", "faulted")
+	equal(w.registry:bodyOf(who.id), nil, "no body is controlled")
+	equal(w.character[who.id], nil, "no character is assigned")
+	expect(a.controller.kind == "AI" and b.controller.kind == "AI", "both bodies return to AI")
+	expect(w.handoff:isCurrent(a.handle.lease) and w.handoff:isCurrent(b.handle.lease), "AI resumes")
+	expect(a.state.health == 33 and b.state.health == 44, "state kept")
+	w.checkOwnership("faulted")
+	equal(w.service:request(who.id, w.ask(who, b)).code, "NotEmbodied", "no transfer while faulted")
+
 	w.onAttach = nil
-	equal(w.service:request(who.id, w.ask(who, b)).code, "NotEmbodied", "faulted player cannot transfer")
+	w.service:reconcile()
+	equal(who.phase, "Active", "recovered")
+	equal(w.registry:bodyOf(who.id), a, "original host restored")
+	equal(w.events[#w.events].type, "ControlGranted", "client is told")
+	w.checkOwnership("recovered")
+	expect(w.service:request(who.id, w.ask(who, b)).ok, "possession works again")
+end)
+
+test("recovery is bounded", function()
+	local w, a, _, who = brokenEngine()
+	local attempts = 0
+	w.onAttach = function()
+		attempts += 1
+		error("still broken")
+	end
+	for _ = 1, 10 do
+		w.service:reconcile()
+	end
+	equal(attempts, Config.possession.recoveryAttempts, "attempts are limited")
+	expect(who.phase == "Faulted" and a.controller.kind == "AI", "stays fail-closed")
+	w.checkOwnership("gave up")
+end)
+
+test("a body whose physics cannot be returned is disabled until it can", function()
+	local w = newWorld()
+	local a, b = w.body(0), w.body(1)
+	local who = w.player(a)
+	w.onAttach = function(id, body)
+		if body == b then
+			w.owner[b.handle] = id
+			error("refused")
+		end
+	end
+	w.onDetach = function(body)
+		if body == b then
+			error("cannot detach")
+		end
+	end
+	equal(w.service:request(who.id, w.ask(who, b)).code, "TransferFailed", "fails")
+	equal(w.registry:bodyOf(who.id), a, "original host kept")
+	equal(b.controller.kind, "Unavailable", "stranded body is disabled")
+	expect(not w.handoff:isCurrent(b.handle.lease), "no AI fights the client")
+	w.wait(10)
+	equal(w.service:request(who.id, w.ask(who, b)).code, "TargetUnavailable", "cannot be possessed")
+	w.onAttach, w.onDetach = nil, nil
+	w.service:reconcile()
+	equal(b.controller.kind, "AI", "returned to AI")
+	expect(w.handoff:isCurrent(b.handle.lease), "AI resumes")
+	w.checkOwnership("after reconcile")
+end)
+
+test("queries are read-only, filtered and limited", function()
+	local w = newWorld()
+	local a = w.body(0)
+	local who = w.player(a)
+	local near = w.body(5, { health = 50, infection = 20, ammo = { Pistol = 4 } })
+	w.body(500)
+	w.body(5, { occluded = true })
+	w.body(5, { unavailable = "Disabled" })
+	w.player(w.body(6))
+	local revision = who.revision
+	expect(w.service:query(who.id, { kind = "Targets", queryId = 1 }).ok, "targets")
+	local event = w.events[#w.events]
+	equal(event.type, "Targets", "reply")
+	equal(#event.targets, 1, "only the eligible host")
+	expect(event.targets[1].bodyId == near.id and event.targets[1].ammo.Pistol == 4, "summary")
+	event.targets[1].ammo.Pistol = 99
+	equal(near.state.ammo.Pistol, 4, "summaries are copies")
+
+	w.service:query(who.id, { kind = "Sync", queryId = 2 })
+	local snapshot = w.events[#w.events]
+	expect(snapshot.type == "Snapshot" and snapshot.bodyId == a.id and snapshot.phase == "Active", "snapshot")
+	equal(who.revision, revision, "queries do not advance the revision")
+	equal(who.pendingTransferId, nil, "queries start nothing")
+
+	local events = #w.events
+	equal(w.service:query(who.id, { kind = "Other", queryId = 3 }).code, "InvalidRequest", "kind")
+	equal(w.service:query(who.id, "x").code, "InvalidRequest", "shape")
+	equal(#w.events, events, "invalid queries get no reply")
+	for _ = 1, Config.possession.queryBurst do
+		w.service:query(who.id, { kind = "Sync", queryId = 4 })
+	end
+	equal(w.service:query(who.id, { kind = "Sync", queryId = 5 }).code, "RateLimited", "limited")
+	expect(w.service:request(who.id, w.ask(who, near)).ok, "queries do not spend request tokens")
+	w.service:query("S:C99", { kind = "Sync", queryId = 6 })
 end)
 
 test("stale AI callbacks", function()
@@ -487,4 +462,4 @@ test("events are ordered per player", function()
 	)
 end)
 
-print(`possession.spec: {tests} simulated tests, {checks} checks passed`)
+print(`possession.spec: {tests} simulated tests, {World.checks} checks passed`)

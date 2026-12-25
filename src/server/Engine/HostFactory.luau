@@ -48,6 +48,18 @@ function HostFactory.create(
 			if humanoid and root and humanoid.RigType == Enum.HumanoidRigType.R15 then
 				model.Name = classId
 				model:SetAttribute("HostClass", classId)
+				-- The client drives movement animation, and health must not regenerate.
+				for _, name in { "Animate", "Health" } do
+					local extra = model:FindFirstChild(name)
+					if extra and extra:IsA("BaseScript") then
+						extra:Destroy()
+					end
+				end
+				if not humanoid:FindFirstChildOfClass("Animator") then
+					Instance.new("Animator").Parent = humanoid
+				end
+				-- The HUD shows host information; no overhead names or health bars.
+				humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 				humanoid.BreakJointsOnDeath = false
 				humanoid.MaxHealth = maxHealth
 				humanoid.Health = health

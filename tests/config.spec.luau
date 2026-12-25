@@ -45,6 +45,12 @@ rejects(function(c)
 	c.startingClass = "Missing"
 end, "unknown starting class rejected")
 rejects(function(c)
+	c.control.requestTimeout = 0
+end, "zero timeout rejected")
+rejects(function(c)
+	c.control = nil
+end, "missing control rejected")
+rejects(function(c)
 	c.fixture = nil
 end, "missing fixture rejected")
 rejects(function(c)

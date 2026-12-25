@@ -34,10 +34,42 @@ function ConfigValidator.validate(config: any): { string }
 	if type(possession) ~= "table" then
 		table.insert(errors, "possession must be a table")
 	else
-		for _, key in { "range", "cooldown", "pendingTimeout", "requestBurst", "requestsPerSecond" } do
+		for _, key in
+			{
+				"range",
+				"cooldown",
+				"pendingTimeout",
+				"requestBurst",
+				"requestsPerSecond",
+				"queryBurst",
+				"queriesPerSecond",
+				"recoveryAttempts",
+			}
+		do
 			check(isPositive(possession[key]), `possession.{key} must be a positive number`)
 		end
 		check(type(possession.requireLineOfSight) == "boolean", "possession.requireLineOfSight must be a boolean")
+	end
+
+	local control = config.control
+	if type(control) ~= "table" then
+		table.insert(errors, "control must be a table")
+	else
+		for _, key in
+			{
+				"targetingTimeout",
+				"targetRefresh",
+				"requestTimeout",
+				"syncRetry",
+				"idleSyncRetry",
+				"mismatchGrace",
+				"transitionDuration",
+				"transitionWait",
+				"maxCameraHold",
+			}
+		do
+			check(isPositive(control[key]), `control.{key} must be a positive number`)
+		end
 	end
 
 	local classes = config.hostClasses

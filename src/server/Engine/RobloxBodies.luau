@@ -97,9 +97,25 @@ function RobloxBodies.newEngine(
 	end
 
 	function engine.detach(body: Body)
-		local _, _, root = rigOf(body)
+		local _, humanoid, root = rigOf(body)
+		if humanoid then
+			-- The former owner's movement tracks must not keep playing on an idle body.
+			local animator = humanoid:FindFirstChildOfClass("Animator")
+			if animator then
+				for _, track in animator:GetPlayingAnimationTracks() do
+					track:Stop()
+				end
+			end
+		end
 		if root then
 			setNetworkOwner(root, nil)
+		end
+	end
+
+	function engine.release(consciousnessId: string)
+		local player = getPlayer(consciousnessId)
+		if player then
+			player.Character = nil
 		end
 	end
 
@@ -113,6 +129,7 @@ function RobloxBodies.newIdleDriver(): AIHandoff.Driver
 			local _, humanoid = rigOf(body)
 			if humanoid then
 				humanoid:Move(Vector3.zero)
+				humanoid.Jump = false
 			end
 		end,
 		stop = function(_body: Body) end,

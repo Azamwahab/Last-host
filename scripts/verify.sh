@@ -18,6 +18,7 @@ fi
 
 lune run tests/config.spec
 lune run tests/possession.spec
+lune run tests/client.spec
 rojo build default.project.json --output build/LastHost.rbxlx
 rojo build test.project.json --output build/LastHost-Test.rbxlx
 lune run tests/build.spec build/LastHost.rbxlx build/LastHost-Test.rbxlx
