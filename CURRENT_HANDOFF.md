@@ -1,5 +1,5 @@
 # Current handoff — LAST HOST
-25 Dec 2026 (UTC) · v1.2 · P2-PROTOTYPE-REVIEW-01 candidate. **P0–P2: CLOUD IMPLEMENTATION COMPLETE / STUDIO-PENDING.**
+25 Dec 2026 (UTC) · v1.2 · P2-PROTOTYPE-REVIEW-01 candidate; P2-OPT-PLAN-01 documentation added. **P0–P2: CLOUD IMPLEMENTATION COMPLETE / STUDIO-PENDING.**
 
 **Candidate:** `Azamwahab/Last-host`, branch `claude/kind-darwin-ps9lxv`, source commit `38fe5fe`. Baseline: P2 visual `acd7369`, provisionally accepted for continued development. `main` untouched.
 
@@ -22,4 +22,6 @@
 - **Before public testing:** complete server-side movement validation. The current guard does not see walking through walls, slow cheating or shots from a faked position.
 - Clothing, faces, infected animations and footsteps have no candidate; sounds and models await approval in `ASSET_MANIFEST.md`.
 
-**Next:** creator-directed Roblox Studio testing, starting at A1, and the corrections it calls for. No P3, merge or publishing without authorization.
+**Planning:** `OPTIMIZATION_STRATEGY.md`. No source, map or build changed; nothing optimized or measured.
+
+**Next:** creator-directed Roblox Studio testing, starting at A1, and the corrections it calls for. No optimization without a measurement and the creator's approval. No P3, merge or publishing without authorization.

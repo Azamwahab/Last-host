@@ -11,3 +11,6 @@ All files are planning references, not game-ready assets or verified screenshots
 | `06_hud_layout.png` | Original schematic desktop/mobile HUD hierarchy, not measured UI layout. |
 
 The sampled footage establishes the environment direction and obstruction concept. It does not establish the original game's character rig, texture or animation implementation; LAST HOST R15 requirement is the creator's own confirmed decision. Do not use the source frames as textures, marketing, public assets or exact layouts. Keep footage-derived boards private; remove/exclude them from public repositories/build mappings. Original video files and original PDF omitted for compactness; source master Markdown archived. The other two creator-provided strategy videos are referenced in master v1.0; no new transcript analysis was performed for this pack. All original diagrams are proposed design guides; creator and Studio review required. No asset permissions inferred from visual references.
+
+## Optimization and design videos (P2-OPT-PLAN-01)
+Nine further creator-supplied videos on crowds, pooling, culling, materials, profiling, draw calls, shadows, camera and environmental threat were sampled for `OPTIMIZATION_STRATEGY.md`. They show other games and engines. No file or frame is stored here or used as an asset.

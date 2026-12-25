@@ -115,6 +115,9 @@ The city's infected are records first and rigs second. `Population` owns the rec
 - **Rig cost:** each look is built once and then cloned.
 - **Limits of migration:** infected waiting indoors or upstairs stay there until they get a rig; there are no routes through buildings except the market passage; no scripted hordes; distant rigs still use Humanoids.
 
+## Performance architecture
+Approach and limits: `OPTIMIZATION_STRATEGY.md`. Boundaries any optimization must keep: records stay authoritative whatever is rendered or simulated; client effects and tiers change presentation only; pooled objects are reset and generation-checked; streaming and LOD never reset body or session state. Not built: pooling, streaming, model LOD, distant-crowd representation.
+
 ## Failure handling
 Each engine call in a rollback runs independently. If the source cannot be restored, nobody controls anything (`Faulted`, character cleared) and `reconcile()` retries up to three times, then the run fails with `LinkLost`. If the source died meanwhile, an emergency starts instead. A body whose physics cannot be returned to the server is disabled until a retry succeeds.
 

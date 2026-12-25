@@ -3,7 +3,7 @@ Current design baseline: v1.2 (25 Dec 2026; skill-pack addition). Status: **P0â€
 
 | Item | Current state |
 |---|---|
-| Active task | P2-PROTOTYPE-REVIEW-01 complete in cloud; stopped. Next: creator-directed Studio testing and corrections. No P3 task authorized |
+| Active task | P2-OPT-PLAN-01 (documentation only) complete; stopped. Next: creator-directed Studio testing and corrections. No P3 task authorized |
 | Cloud scope | P0â€“P2 only, one approved package at a time |
 | Source repository/branch/commit | `Azamwahab/Last-host` (private), branch `claude/kind-darwin-ps9lxv`, source candidate `38fe5fe` |
 | Place/build artifacts | `build/LastHost.rbxlx` (SHA-256 `1c583bdf547e04f0d0c123ae81dab097dc1165b8795d73cfddbd718bb44cf7a6`), arena test place `build/LastHost-Test.rbxlx` (`98410694adef6d8ce8b71934b04d2046cb28dbd14eae90495af3b88b067d3176`) and city test place `build/LastHost-UrbanTest.rbxlx` (`c0a6bd2e86268683c73bc40a6418e920aca9179e020c17e737cf8946ebde66a9`); ignored by Git, reproducible with `scripts/verify.sh` |
@@ -24,6 +24,7 @@ Current design baseline: v1.2 (25 Dec 2026; skill-pack addition). Status: **P0â€
 | `UI_AUDIO_DIRECTION.md` | Camera, interface, controls, VFX, audio |
 | `visual_references/README.md` | Reference provenance and images |
 | `TECHNICAL_ARCHITECTURE.md` | Contracts and source/build approach |
+| `OPTIMIZATION_STRATEGY.md` | Optimization techniques, limits, phases and acceptance rules |
 | `DEVELOPMENT_ROADMAP.md` | Task packages, dependencies, gates |
 | `CLAUDE.md`, `CODEX_GUIDELINES.md` | Persistent instructions and prompt workflow |
 | `ASSET_MANIFEST.md` | Asset intake and permissions records |

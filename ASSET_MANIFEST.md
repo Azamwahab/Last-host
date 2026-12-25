@@ -78,6 +78,9 @@ Known for all: listed free on the Creator Store, read on 25 December 2026. Not k
 
 Footsteps have no candidate. The building packs wait for P4. Native outfits, flat faces and part-built cars and weapons are placeholders, not approved final assets.
 
+### Intake rules for performance
+Texture and mesh candidates also record: map set and sizes, whether the mesh and textures are shared with other assets, triangle count, shadow casting, and permission for this experience. See `OPTIMIZATION_STRATEGY.md` D and F.
+
 ### Measured static complexity
 From `lune run tests/environment.spec --report` and the source; not a performance result.
 

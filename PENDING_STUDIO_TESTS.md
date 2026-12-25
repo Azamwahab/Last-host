@@ -121,6 +121,19 @@ City test place. M encounter; `.` chooses 8–100 infected, `,` the mode, `'` st
 | H4 | Presets 24, 40 and 60 in **Budgeted**, standing still, then fighting | FPS, frame time, memory, server heartbeat (Shift+F5, Ctrl+F6) |
 | H5 | Only if H4 stays above 30 FPS: 80 and 100, then **Rigs** and **Active** | Same figures; stop below 30 FPS |
 
+**H6. Profiled scenes** (after A–F pass; measurement standard in `TESTING_GUIDELINES.md`). Record a baseline for each, on the desktop client, before any optimization.
+
+| Scene | Where | Also note |
+|---|---|---|
+| Urban exploration | Main build, walk every street | Draw calls, triangles (Shift+F2), instance counts |
+| Armed combat | Beside several firing survivors | Script time; instances created by effects |
+| Approaching crowd | Presets 8 → 24 → 40 → 60 → 80 → 100, stop when unstable | Records, rigs, full AI |
+| Indoor combat | Station lobby and mart | Shadow and light cost, High against Low |
+| Stairs and roof | Police station | Pathfinding time, camera |
+| Possession, emergency | Ten transfers; five rescues | Spikes at the switch |
+| Restarts | Five in a row | Memory after each |
+| Peak effects | Shotgun and automatic fire together | Spikes, effect instances |
+
 ## I. Performance on real devices
 | # | Do | Expect |
 |---|---|---|
@@ -129,6 +142,6 @@ City test place. M encounter; `.` chooses 8–100 infected, `,` the mode, `'` st
 | I3 | Phone: rescue within 3 s using LINK; RESTART; fire while moving | Reachable with thumbs; joystick returns after the restart |
 | I4 | Phone detail | Small details are hidden; nothing solid is missing |
 
-Results decide the limits in `Config.urban.ai`; the current numbers are not measurements. Sound has no test, because no sound is approved.
+Optimization follows `OPTIMIZATION_STRATEGY.md`; no phone claim comes from emulation. Results decide the limits in `Config.urban.ai`; the current numbers are not measurements. Sound has no test, because no sound is approved.
 
 **Gate:** P3 needs A–F passed, critical defects fixed, and the creator's approval of gameplay and visuals. Movement validation is still required before any public test, see `TECHNICAL_ARCHITECTURE.md`.

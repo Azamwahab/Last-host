@@ -1,4 +1,11 @@
 # Changelog
+## 2026-12-25 — P2-OPT-PLAN-01 (documentation only)
+- Added `OPTIMIZATION_STRATEGY.md`: nine techniques, Roblox limits, measurements, risks and acceptance rules.
+- Allocated optimization work to verification, P3, P4, P5, P7 and P9. Phase gates unchanged.
+- Added the performance measurement standard and profiled Studio scenes (H6).
+- Stated that the five-minute encounter is a P2 test scenario, not the final loop.
+- Pointed eight skills at the strategy. No gameplay source, map, asset or build changed.
+
 ## 2026-12-25 — P2-PROTOTYPE-REVIEW-01 (`38fe5fe`)
 - The city now has an objective: survive the outbreak for five minutes, or defeat every infected. A result panel follows, with a clean restart after winning or losing.
 - Nothing is awarded while a rescue is open. A rescue at 0:00 has to succeed first.

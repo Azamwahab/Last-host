@@ -14,6 +14,11 @@ Authoritative complete specification: `LAST_HOST_Master_Handoff.md` v1.2, §§02
 - **Visual quality** is a core requirement throughout development, not a final polish step.
 - Cloud implementation allowed through P2, task approval still required; no P3 until Studio test/fix/approval. No publishing/spending/live changes without authorization.
 
+- **Game loop:** the mission-based Outbreak (exploration, possession, combat, research samples, objectives, extraction) is the game. The current five-minute Survive the Outbreak encounter is only a P2 prototype test scenario; P5 implements the real loop.
+- **Performance:** stable on mobile without unnecessarily giving up visual quality; fewer zombies or poorer visuals are not the default fix (`OPTIMIZATION_STRATEGY.md`).
+
+Environmental mission mechanics (power failures, shutters, alarms, sirens, breaches, alternative routes) are **proposed** for P5, see `OPTIMIZATION_STRATEGY.md` I.
+
 ## Implemented provisionally (P1, untested in Studio)
 100-stud range, 6 s cooldown and required line of sight, all in `src/shared/Config.luau`. Choices made in P1, open to creator change:
 - Range is measured between body centers. Line of sight is clear if the source head sees the target's head or upper torso, so low cover does not block it.
@@ -51,7 +56,7 @@ Choices made in P2-VISUAL-01, open to creator change (values in `Config.urban`, 
 - Glass stops bodies and claws, but not shots, sight or possession.
 
 ## Proposed and pending
-See master for all values: 100 stud range, 6 s cooldown, 3 s emergency window (no limit per run yet), 15% AI outgoing/20% AI incoming damage, six human classes, four infected + boss, Runner/Brute compatibility, permanent research and session reset sync/energy, sample thresholds/RP, mission templates, difficulty/economy/failure values, eight draft SKUs, wave cadence/extraction/shelter penalty. Treat all as provisional; do not silently finalize or discard. See art specs for proposed palette, map dimensions, fictional urban setting, R15 variant colors and optional animations. Future city populations of about 150–250 infected with major hordes of 40–80 are design targets, not measured capacity. Still open for P2: the 5-minute encounter. Do not implement full infection/mutation/progression before scheduled phases. Preserve neutral fixture for diagnosis.
+See master for all values: 100 stud range, 6 s cooldown, 3 s emergency window (no limit per run yet), 15% AI outgoing/20% AI incoming damage, six human classes, four infected + boss, Runner/Brute compatibility, permanent research and session reset sync/energy, sample thresholds/RP, mission templates, difficulty/economy/failure values, eight draft SKUs, wave cadence/extraction/shelter penalty. Treat all as provisional; do not silently finalize or discard. See art specs for proposed palette, map dimensions, fictional urban setting, R15 variant colors and optional animations. Future city populations of about 150–250 infected with major hordes of 40–80 are design targets, not measured capacity. Do not implement full infection/mutation/progression before scheduled phases. Preserve neutral fixture for diagnosis.
 
 ## Prototype success
 Player can recognize opportunity, switch into another existing body, shoot, use distraction, survive or fail and restart without state/camera/ownership errors. NPCs do not clear the encounter for passive player. Visuals are coherent and readable, no generic gray-box-only presentation at final P2 review. Engine and mobile limitations explicitly reported. Studio approval needed before full city investment.

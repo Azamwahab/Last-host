@@ -15,3 +15,14 @@ Cloud checks: `scripts/verify.sh` runs StyLua, Selene, Luau type analysis, a che
 These labels can coexist (e.g. build-verified and Studio-pending). Never mark unrun tests passed. Record actual command, versions, result and coverage; blocked checks separately. Test changed behavior and direct dependencies only; avoid redundant full test suites. Use available lint/type/format checks, pure logic tests, schema/build validation; no claim of engine behavior from mock/static checks. If Rojo unavailable, log error, do not produce fake place. No live services or production data; private published tests require explicit authorized destination. No spend.
 
 Studio review after P2 in dependency order: P0 ordinary Play spawn/movement/camera → P1 repeated transfer/invalid requests/rollback/control → P2 combat/emergency/AI and scene → visual/mobile/cleanup. Fix ownership/camera failures before further combat tuning. Keep approved baseline, save separate candidate and reconcile any local Studio edits into source. Capture actual screenshots or short gameplay evidence only when available. Leave Studio Edit mode after review when possible. Creator performs actual phone tests. Proposed target: Redmi Note 12 Pro 4G stable 30 FPS; suitable desktop 60 FPS. City slice: 56 infected records, at most 40 rigs and 24 full AI, 8 survivors; all provisional. Use the stress presets to find real limits. Compare representative scenes with identical seed/fixture/camera where possible; capture frame time, CPU/memory/instance counts, pathfinding, animation and cleanup. Do not extrapolate actual FPS from cloud. See master §13 and ART_DIRECTION rubric.
+
+## Performance measurement standard
+Targets, not results: stable **30 FPS = 33.33 ms** a frame on the Redmi Note 12 Pro 4G; **60 FPS = 16.67 ms** on a suitable desktop. Optimization work also follows the acceptance rules in `OPTIMIZATION_STRATEGY.md`.
+
+**Scenes** (the same camera path each time): ordinary urban exploration; combat with several armed survivors; a large approaching crowd; indoor combat; police station stairs and roof; repeated possession; emergency possession; repeated restarts; peak combat effects.
+
+**Population:** presets 8, 24, 40, 60, 80, 100 where the build supports them. Note three numbers separately: population records, rigs that exist, rigs with full AI. Start low; go up only when the step before is stable.
+
+**Record** where the tools allow: average FPS, frame-time percentiles (median, 95th, 99th), worst spikes, client and server memory, rendering, AI, physics, animation and pathfinding time.
+
+**Comparable runs:** same device, graphics setting, build commit and hash, quality tier, scene, preset and duration. Write down which were used. Studio and device-emulator numbers are not phone results.

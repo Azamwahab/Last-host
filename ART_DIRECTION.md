@@ -47,6 +47,8 @@ Use HEX as authoring swatches, then adjust in Studio under final lighting (not s
 
 Material library: Asphalt, sidewalk concrete, painted wall, plaster, brick, dull steel, glass, tile, plastic, wood, rubber, cloth. Prefer native materials and small repeatable texture atlases for deliberate detail. Texture density should be consistent on a door, vehicle and nearby facade. Avoid excessive micro-noise, glossy all-over specular, harsh repeated tiling, fully transparent large surfaces and overlapping decals. Road markings and signs may be simple original geometry or approved textures; use standardized scale. Use surface materials/texture maps only when available and appropriate to the target mesh. Do not fabricate uploaded asset IDs. Texture fallback: matching material and flat color with simple authored details.
 
+**Surface detail (P4, proposed):** brick, cracks and fixings come from shared texture maps, not geometry; `MaterialVariant` for repeating surfaces, `SurfaceAppearance` for meshes; small shared library, no one-off materials. Keep grounding shadows on characters and large objects. See `OPTIMIZATION_STRATEGY.md` D, F, G.
+
 ## 5. Shape language and composition
 - City buildings have strong rectangular masses, setbacks, vertical columns, horizontal facade bands and roof parapets. Add readable window/shutter bays, distinct entrances, awnings or sign strips. Most windows can be opaque/tinted; reserve visible interiors for actual accessible spaces.
 - Street objects cluster near curbs/doors, leaving the center travel lane and sidewalk clear. Props tell a story through grouping, not random scatter. Place larger assets first, small accents last. Use repeated windows/doors with variant panels and colors, not random rotation of each piece.
