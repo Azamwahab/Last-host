@@ -1,0 +1,87 @@
+{
+	"name": "LastHostTest",
+	"tree": {
+		"$className": "DataModel",
+		"ReplicatedStorage": {
+			"LastHostShared": {
+				"$path": "src/shared"
+			},
+			"LastHostRemotes": {
+				"$className": "Folder",
+				"RequestPossession": {
+					"$className": "RemoteEvent"
+				},
+				"PossessionEvent": {
+					"$className": "RemoteEvent"
+				},
+				"QueryPossession": {
+					"$className": "RemoteEvent"
+				},
+				"RequestRestart": {
+					"$className": "RemoteEvent"
+				},
+				"RequestCombat": {
+					"$className": "RemoteEvent"
+				},
+				"CombatEvent": {
+					"$className": "RemoteEvent"
+				}
+			}
+		},
+		"ServerScriptService": {
+			"LastHostServer": {
+				"$path": "src/server",
+				"DevTest": {
+					"$path": "src/devtest/server"
+				}
+			}
+		},
+		"StarterPlayer": {
+			"StarterPlayerScripts": {
+				"LastHostClient": {
+					"$path": "src/client"
+				},
+				"LastHostDevTest": {
+					"$path": "src/devtest/client"
+				}
+			},
+			"StarterCharacterScripts": {
+				"$className": "StarterCharacterScripts",
+				"Health": {
+					"$path": "src/character/Health.server.luau"
+				}
+			}
+		},
+		"Workspace": {
+			"$properties": {
+				"StreamingEnabled": false,
+				"PlayerCharacterDestroyBehavior": "Disabled"
+			},
+			"TestFixture": {
+				"$path": "src/world/TestFixture.model.json"
+			}
+		},
+		"Lighting": {
+			"$properties": {
+				"Ambient": [
+					0.35,
+					0.35,
+					0.38
+				],
+				"OutdoorAmbient": [
+					0.5,
+					0.5,
+					0.53
+				],
+				"Brightness": 2,
+				"ClockTime": 14,
+				"GlobalShadows": true
+			}
+		},
+		"Players": {
+			"$properties": {
+				"CharacterAutoLoads": false
+			}
+		}
+	}
+}

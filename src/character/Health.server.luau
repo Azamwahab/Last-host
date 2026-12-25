@@ -1,0 +1,1 @@
+-- Intentionally empty. A Script named "Health" here replaces the default regeneration script.
