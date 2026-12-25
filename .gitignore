@@ -5,7 +5,6 @@ build/
 *.rbxl.lock
 *.rbxlx.lock
 sourcemap.json
-roblox.yml
 
 # Secrets and local settings
 .env
@@ -13,3 +12,6 @@ roblox.yml
 *.pem
 *.key
 .claude/settings.local.json
+
+# Downloaded type definitions
+.tools/

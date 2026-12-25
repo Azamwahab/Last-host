@@ -1,0 +1,474 @@
+--!strict
+--[[
+	Server-authoritative possession for one session.
+
+	begin() validates a request and records a pending transfer. commit() validates again
+	and swaps ownership. Everything from the second validation to the end of the engine
+	step runs without yielding, so no other request can interleave.
+
+	Engine access goes through the injected Engine table; tests supply a double.
+]]
+
+local AIHandoff = require("./AIHandoff")
+local Consciousness = require("./Consciousness")
+local HostRegistry = require("./HostRegistry")
+
+type Body = HostRegistry.Body
+type Consciousness = Consciousness.Consciousness
+
+export type Engine = {
+	-- True if the rig exists in the world, is alive and has the required rig type.
+	isReady: (body: Body) -> boolean,
+	distance: (source: Body, target: Body) -> number?,
+	hasLineOfSight: (source: Body, target: Body) -> boolean,
+	-- Gives the player's character and physics to a body. Errors on failure; must not yield.
+	attach: (consciousnessId: string, body: Body) -> (),
+	-- Returns a body's physics to the server. Must not yield.
+	detach: (body: Body) -> (),
+}
+
+export type Settings = {
+	range: number,
+	cooldown: number,
+	requireLineOfSight: boolean,
+	pendingTimeout: number,
+	requestBurst: number,
+	requestsPerSecond: number,
+}
+
+export type Dependencies = {
+	registry: HostRegistry.HostRegistry,
+	handoff: AIHandoff.AIHandoff,
+	engine: Engine,
+	settings: Settings,
+	isClassPermitted: (classId: string) -> boolean,
+	now: () -> number,
+	emit: (consciousnessId: string, event: { [string]: any }) -> (),
+	log: (string) -> (),
+}
+
+type Pending = {
+	id: string,
+	consciousnessId: string,
+	requestId: number,
+	sourceId: string,
+	sourceGeneration: number,
+	targetId: string,
+	targetGeneration: number,
+	expiresAt: number,
+}
+
+export type Result = {
+	ok: boolean,
+	code: string?,
+	transferId: string?,
+}
+
+local PossessionService = {}
+PossessionService.__index = PossessionService
+
+type Fields = {
+	_deps: Dependencies,
+	_consciousnesses: { [string]: Consciousness },
+	_pending: { [string]: Pending },
+	_nextConsciousness: number,
+	_nextTransfer: number,
+	_closed: boolean,
+}
+export type PossessionService = typeof(setmetatable({} :: Fields, PossessionService))
+
+local MAX_REQUEST_ID = 2 ^ 53
+local MAX_ID_LENGTH = 128
+
+local function isId(value: any): boolean
+	return type(value) == "string" and #value > 0 and #value <= MAX_ID_LENGTH
+end
+
+local function isRequestId(value: any): boolean
+	return type(value) == "number" and value >= 1 and value < MAX_REQUEST_ID and value % 1 == 0
+end
+
+-- Runs a step that must finish without yielding. A yield counts as failure.
+local function runWithoutYield(step: () -> ()): (boolean, string?)
+	local thread = coroutine.create(step)
+	local ok, err = coroutine.resume(thread)
+	if not ok then
+		return false, tostring(err)
+	end
+	if coroutine.status(thread) ~= "dead" then
+		pcall(coroutine.close, thread)
+		return false, "engine step yielded"
+	end
+	return true, nil
+end
+
+function PossessionService.new(deps: Dependencies): PossessionService
+	return setmetatable({
+		_deps = deps,
+		_consciousnesses = {},
+		_pending = {},
+		_nextConsciousness = 1,
+		_nextTransfer = 1,
+		_closed = false,
+	} :: Fields, PossessionService)
+end
+
+local function cooldownRemaining(self: PossessionService, who: Consciousness): number
+	return math.max(0, who.cooldownEndsAt - self._deps.now())
+end
+
+local function emit(self: PossessionService, who: Consciousness, event: { [string]: any })
+	who.revision += 1
+	local body = self._deps.registry:bodyOf(who.id)
+	event.sessionId = who.sessionId
+	event.revision = who.revision
+	event.bodyId = if body then body.id else nil
+	event.cooldownRemaining = cooldownRemaining(self, who)
+	local ok, err = pcall(self._deps.emit, who.id, event)
+	if not ok then
+		self._deps.log(`event delivery failed for {who.id}: {err}`)
+	end
+end
+
+local function clearPending(self: PossessionService, who: Consciousness)
+	if who.pendingTransferId then
+		self._pending[who.pendingTransferId] = nil
+		who.pendingTransferId = nil
+	end
+end
+
+local function detachSafely(self: PossessionService, body: Body)
+	local ok, err = runWithoutYield(function()
+		self._deps.engine.detach(body)
+	end)
+	if not ok then
+		self._deps.log(`detach failed for {body.id}: {err}`)
+	end
+end
+
+local function loseControl(self: PossessionService, who: Consciousness, phase: Consciousness.Phase, reason: string)
+	clearPending(self, who)
+	who.phase = phase
+	emit(self, who, { type = "ControlLost", code = reason })
+end
+
+-- Bodies -----------------------------------------------------------------------------
+
+function PossessionService.addBody(self: PossessionService, spec: HostRegistry.BodySpec): (Body?, string?)
+	if self._closed then
+		return nil, "session closed"
+	end
+	local body, err = self._deps.registry:register(spec)
+	if body then
+		self._deps.handoff:grant(body.id)
+	end
+	return body, err
+end
+
+-- Call when a body dies ("Dead") or its rig leaves the world ("Removed").
+function PossessionService.bodyLost(self: PossessionService, bodyId: string, reason: "Dead" | "Removed")
+	local registry = self._deps.registry
+	local body = registry:get(bodyId)
+	if not body then
+		return
+	end
+	local controller = body.controller
+	self._deps.handoff:revoke(bodyId)
+	if reason == "Removed" then
+		registry:remove(bodyId)
+	else
+		registry:setHealth(bodyId, 0)
+		registry:markUnavailable(bodyId, reason)
+	end
+	if controller.kind == "Player" then
+		-- The former player's client must not keep simulating a dead body.
+		detachSafely(self, body)
+		local who = self._consciousnesses[controller.consciousnessId]
+		-- During a commit, commit() notices the loss itself and recovers.
+		if who and who.phase ~= "Committing" then
+			loseControl(self, who, "Disembodied", reason)
+		end
+	end
+end
+
+-- Consciousness ----------------------------------------------------------------------
+
+function PossessionService.addConsciousness(self: PossessionService, userId: number): Consciousness
+	assert(not self._closed, "session closed")
+	local sessionId = self._deps.registry.sessionId
+	local id = `{sessionId}:C{self._nextConsciousness}`
+	self._nextConsciousness += 1
+	local who = Consciousness.new(id, sessionId, userId, self._deps.settings.requestBurst, self._deps.now())
+	self._consciousnesses[id] = who
+	return who
+end
+
+-- First control of a run. Not a transfer: no source body and no cooldown.
+function PossessionService.embody(self: PossessionService, consciousnessId: string, bodyId: string): boolean
+	local deps = self._deps
+	local who, body = self._consciousnesses[consciousnessId], deps.registry:get(bodyId)
+	if self._closed or not who or not body or who.phase ~= "Disembodied" or not deps.engine.isReady(body) then
+		return false
+	end
+	if not deps.registry:assignPlayer(bodyId, consciousnessId) then
+		return false
+	end
+	deps.handoff:revoke(bodyId)
+	who.phase = "Committing"
+	local ok, err = runWithoutYield(function()
+		deps.engine.attach(consciousnessId, body)
+	end)
+	if not ok or deps.registry:bodyOf(consciousnessId) ~= body then
+		deps.log(`embody failed for {consciousnessId}: {err or "body lost"}`)
+		deps.registry:releasePlayer(bodyId)
+		detachSafely(self, body)
+		deps.handoff:grant(bodyId)
+		who.phase = "Disembodied"
+		return false
+	end
+	who.phase = "Active"
+	emit(self, who, { type = "ControlGranted" })
+	return true
+end
+
+-- Ends a consciousness (player left). Its living body returns to AI unchanged.
+function PossessionService.removeConsciousness(self: PossessionService, consciousnessId: string)
+	local who = self._consciousnesses[consciousnessId]
+	if not who then
+		return
+	end
+	clearPending(self, who)
+	self._consciousnesses[consciousnessId] = nil
+	local body = self._deps.registry:bodyOf(consciousnessId)
+	if body and self._deps.registry:releasePlayer(body.id) then
+		detachSafely(self, body)
+		self._deps.handoff:grant(body.id)
+	end
+end
+
+-- Transfers --------------------------------------------------------------------------
+
+-- Returns a rejection code, or nil if the transfer is currently allowed.
+local function validate(self: PossessionService, who: Consciousness, source: Body?, target: Body?): string?
+	local deps = self._deps
+	if who.phase ~= "Active" then
+		return "NotEmbodied"
+	elseif not source or deps.registry:bodyOf(who.id) ~= source then
+		return "SourceMismatch"
+	elseif source.state.health <= 0 or not deps.engine.isReady(source) then
+		return "SourceUnavailable"
+	elseif deps.now() < who.cooldownEndsAt then
+		return "OnCooldown"
+	elseif not target or target.sessionId ~= who.sessionId then
+		return "TargetNotFound"
+	elseif target == source then
+		return "TargetIsSource"
+	elseif target.controller.kind == "Player" then
+		return "TargetOccupied"
+	elseif target.controller.kind ~= "AI" or target.state.health <= 0 or not deps.engine.isReady(target) then
+		return "TargetUnavailable"
+	elseif not deps.isClassPermitted(target.classId) then
+		return "ClassNotPermitted"
+	end
+	local distance = deps.engine.distance(source, target)
+	-- Written so that nil and NaN are rejected.
+	if not distance or not (distance <= deps.settings.range) then
+		return "OutOfRange"
+	elseif deps.settings.requireLineOfSight and not deps.engine.hasLineOfSight(source, target) then
+		return "Obstructed"
+	end
+	return nil
+end
+
+local function takeToken(self: PossessionService, who: Consciousness): boolean
+	local settings, now = self._deps.settings, self._deps.now()
+	local refill = math.max(0, now - who.tokensUpdatedAt) * settings.requestsPerSecond
+	who.requestTokens = math.min(settings.requestBurst, who.requestTokens + refill)
+	who.tokensUpdatedAt = now
+	if who.requestTokens < 1 then
+		return false
+	end
+	who.requestTokens -= 1
+	return true
+end
+
+local function reject(
+	self: PossessionService,
+	who: Consciousness,
+	code: string,
+	requestId: number?,
+	transferId: string?
+): Result
+	emit(self, who, {
+		type = "TransferRejected",
+		code = code,
+		requestId = requestId,
+		transferId = transferId,
+	})
+	return { ok = false, code = code, transferId = transferId }
+end
+
+-- Validates a client request. On success the result carries a transferId for commit().
+function PossessionService.begin(self: PossessionService, consciousnessId: string, request: any): Result
+	local deps = self._deps
+	local who = self._consciousnesses[consciousnessId]
+	if self._closed or not who then
+		return { ok = false, code = "SessionClosed" }
+	end
+	if not takeToken(self, who) then
+		return { ok = false, code = "RateLimited" } -- no reply, so spam is not amplified
+	end
+	if
+		type(request) ~= "table"
+		or not isRequestId(request.requestId)
+		or not isId(request.sessionId)
+		or not isId(request.sourceBodyId)
+		or not isId(request.targetBodyId)
+	then
+		return reject(self, who, "InvalidRequest")
+	end
+
+	local requestId: number = request.requestId
+	if requestId <= who.lastRequestId then
+		return reject(self, who, "StaleRequest", requestId)
+	end
+	who.lastRequestId = requestId
+	if request.sessionId ~= who.sessionId then
+		return reject(self, who, "SessionMismatch", requestId)
+	end
+
+	local waiting = if who.pendingTransferId then self._pending[who.pendingTransferId] else nil
+	if waiting and deps.now() <= waiting.expiresAt then
+		return reject(self, who, "TransferInProgress", requestId)
+	end
+	clearPending(self, who)
+
+	local source = deps.registry:get(request.sourceBodyId)
+	local target = deps.registry:get(request.targetBodyId)
+	local code = validate(self, who, source, target)
+	if code then
+		return reject(self, who, code, requestId)
+	end
+	assert(source and target, "validated bodies are missing")
+
+	local transferId = `{who.sessionId}:T{self._nextTransfer}`
+	self._nextTransfer += 1
+	self._pending[transferId] = {
+		id = transferId,
+		consciousnessId = who.id,
+		requestId = requestId,
+		sourceId = source.id,
+		sourceGeneration = source.generation,
+		targetId = target.id,
+		targetGeneration = target.generation,
+		expiresAt = deps.now() + deps.settings.pendingTimeout,
+	}
+	who.pendingTransferId = transferId
+	return { ok = true, transferId = transferId }
+end
+
+-- Restores the original host after a failed engine step.
+local function rollBack(self: PossessionService, who: Consciousness, source: Body, target: Body)
+	local deps = self._deps
+	if deps.registry:bodyOf(who.id) == target then
+		deps.registry:releasePlayer(target.id)
+	end
+	local ownsSource = deps.registry:assignPlayer(source.id, who.id)
+	local ok, err = runWithoutYield(function()
+		if ownsSource then
+			deps.engine.attach(who.id, source)
+		end
+		deps.engine.detach(target)
+	end)
+	deps.handoff:grant(target.id)
+	if not ownsSource or deps.registry:bodyOf(who.id) ~= source then
+		loseControl(self, who, "Disembodied", "SourceLost")
+	elseif not ok then
+		deps.log(`rollback failed for {who.id}: {err}`)
+		loseControl(self, who, "Faulted", "RollbackFailed")
+	else
+		who.phase = "Active"
+	end
+end
+
+-- Completes a pending transfer exactly once.
+function PossessionService.commit(self: PossessionService, transferId: string): Result
+	local deps = self._deps
+	local pending = self._pending[transferId]
+	local who = if pending then self._consciousnesses[pending.consciousnessId] else nil
+	if self._closed or not pending or not who then
+		return { ok = false, code = "UnknownTransfer", transferId = transferId }
+	end
+	clearPending(self, who)
+
+	if deps.now() > pending.expiresAt then
+		return reject(self, who, "TransferExpired", pending.requestId, transferId)
+	end
+	local source, target = deps.registry:get(pending.sourceId), deps.registry:get(pending.targetId)
+	local code = validate(self, who, source, target)
+	if code then
+		return reject(self, who, code, pending.requestId, transferId)
+	end
+	assert(source and target, "validated bodies are missing")
+	if source.generation ~= pending.sourceGeneration or target.generation ~= pending.targetGeneration then
+		return reject(self, who, "TargetChanged", pending.requestId, transferId)
+	end
+
+	-- Nothing below may yield until ownership is settled.
+	who.phase = "Committing"
+	deps.handoff:revoke(target.id)
+	local ok = deps.registry:transfer(who.id, source.id, target.id)
+	local err: string? = if ok then nil else "ownership swap refused"
+	if ok then
+		ok, err = runWithoutYield(function()
+			deps.engine.attach(who.id, target)
+			deps.engine.detach(source)
+		end)
+		if ok and deps.registry:bodyOf(who.id) ~= target then
+			ok, err = false, "target lost during transfer"
+		end
+		if not ok then
+			rollBack(self, who, source, target)
+		end
+	else
+		who.phase = "Active"
+		deps.handoff:grant(target.id)
+	end
+	if not ok then
+		deps.log(`transfer {transferId} failed: {err}`)
+		return reject(self, who, "TransferFailed", pending.requestId, transferId)
+	end
+
+	who.phase = "Active"
+	who.cooldownEndsAt = deps.now() + deps.settings.cooldown
+	deps.handoff:grant(source.id)
+	emit(self, who, {
+		type = "TransferCommitted",
+		requestId = pending.requestId,
+		transferId = transferId,
+		previousBodyId = source.id,
+	})
+	return { ok = true, transferId = transferId }
+end
+
+-- Handles one client request from start to finish.
+function PossessionService.request(self: PossessionService, consciousnessId: string, request: any): Result
+	local result = self:begin(consciousnessId, request)
+	if not result.ok then
+		return result
+	end
+	return self:commit(result.transferId :: string)
+end
+
+-- Ends the session: every lease, pending transfer and record is dropped.
+function PossessionService.close(self: PossessionService)
+	self._closed = true
+	table.clear(self._pending)
+	table.clear(self._consciousnesses)
+	for _, body in self._deps.registry:all() do
+		self._deps.handoff:revoke(body.id)
+		self._deps.registry:remove(body.id)
+	end
+end
+
+return PossessionService

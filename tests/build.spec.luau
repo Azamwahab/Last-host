@@ -5,6 +5,7 @@ local roblox = require("@lune/roblox")
 local Config = require("../src/shared/Config")
 
 local path = process.args[1] or "build/LastHost.rbxlx"
+local testPath = process.args[2] or "build/LastHost-Test.rbxlx"
 local game = roblox.deserializePlace(fs.readFile(path))
 
 local passed = 0
@@ -22,9 +23,36 @@ local function find(root: any, ...: string): any
 	return node
 end
 
+-- Settings that possession depends on
+expect(game:GetService("Players").CharacterAutoLoads == false, "automatic respawn is off")
+expect(
+	game:GetService("Workspace").PlayerCharacterDestroyBehavior.Name == "Disabled",
+	"replaced characters are not destroyed"
+)
+local remotes = find(game:GetService("ReplicatedStorage"), "LastHostRemotes"):GetChildren()
+expect(#remotes == 2, "only the two possession remotes exist")
+
+-- Test tools exist only in the test place
+local function countDevTest(place: any): number
+	local count = 0
+	for _, item in place:GetDescendants() do
+		if item.Name:find("DevTest") then
+			count += 1
+		end
+	end
+	return count
+end
+expect(countDevTest(game) == 0, "main build has no test tools")
+local testPlace = roblox.deserializePlace(fs.readFile(testPath))
+expect(countDevTest(testPlace) == 3, "test build has the server and client test tools")
+expect(
+	#find(testPlace:GetService("ReplicatedStorage"), "LastHostRemotes"):GetChildren() == 2,
+	"test build adds no remotes"
+)
+
 -- Source mapping
 local shared = find(game:GetService("ReplicatedStorage"), "LastHostShared")
-for _, name in { "Config", "ConfigValidator" } do
+for _, name in { "Config", "ConfigValidator", "PossessionProtocol" } do
 	local module = find(shared, name)
 	expect(module.ClassName == "ModuleScript", name .. " is a ModuleScript")
 	expect(module.Source == fs.readFile(`src/shared/{name}.luau`), name .. " matches source")
@@ -105,7 +133,11 @@ end
 local origin = roblox.Vector3.new(spawn.CFrame.Position.X, 3, spawn.CFrame.Position.Z)
 expect(not blocked(origin, at("Human_Open_A")), "near target visible from spawn")
 expect(not blocked(origin, at("Human_Open_B")), "far target visible from spawn")
+for _, name in { "Human_Unavailable", "Human_Controlled" } do
+	expect(not blocked(origin, at(name)) and (at(name) - origin).Magnitude < 100, name .. " is otherwise eligible")
+end
 expect(blocked(origin, at("Human_Occluded")), "occluded target hidden from spawn")
+expect((at("Human_Occluded") - origin).Magnitude < 100, "occluded target within 100 studs")
 expect((at("Human_Open_A") - origin).Magnitude < 100, "near target within 100 studs")
 expect((at("Human_Open_B") - origin).Magnitude > 100, "far target beyond 100 studs")
 

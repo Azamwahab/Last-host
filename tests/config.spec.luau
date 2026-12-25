@@ -36,6 +36,15 @@ rejects(function(c)
 	c.isTestFixture = false
 end, "non-test build rejected")
 rejects(function(c)
+	c.possession.range = 0 / 0
+end, "NaN range rejected")
+rejects(function(c)
+	c.possession.cooldown = -1
+end, "negative cooldown rejected")
+rejects(function(c)
+	c.startingClass = "Missing"
+end, "unknown starting class rejected")
+rejects(function(c)
 	c.fixture = nil
 end, "missing fixture rejected")
 rejects(function(c)

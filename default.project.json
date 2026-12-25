@@ -3,27 +3,60 @@
 	"tree": {
 		"$className": "DataModel",
 		"ReplicatedStorage": {
-			"LastHostShared": { "$path": "src/shared" }
+			"LastHostShared": {
+				"$path": "src/shared"
+			},
+			"LastHostRemotes": {
+				"$className": "Folder",
+				"RequestPossession": {
+					"$className": "RemoteEvent"
+				},
+				"PossessionEvent": {
+					"$className": "RemoteEvent"
+				}
+			}
 		},
 		"ServerScriptService": {
-			"LastHostServer": { "$path": "src/server" }
+			"LastHostServer": {
+				"$path": "src/server"
+			}
 		},
 		"StarterPlayer": {
 			"StarterPlayerScripts": {
-				"LastHostClient": { "$path": "src/client" }
+				"LastHostClient": {
+					"$path": "src/client"
+				}
 			}
 		},
 		"Workspace": {
-			"$properties": { "StreamingEnabled": false },
-			"TestFixture": { "$path": "src/world/TestFixture.model.json" }
+			"$properties": {
+				"StreamingEnabled": false,
+				"PlayerCharacterDestroyBehavior": "Disabled"
+			},
+			"TestFixture": {
+				"$path": "src/world/TestFixture.model.json"
+			}
 		},
 		"Lighting": {
 			"$properties": {
-				"Ambient": [0.35, 0.35, 0.38],
-				"OutdoorAmbient": [0.5, 0.5, 0.53],
+				"Ambient": [
+					0.35,
+					0.35,
+					0.38
+				],
+				"OutdoorAmbient": [
+					0.5,
+					0.5,
+					0.53
+				],
 				"Brightness": 2,
 				"ClockTime": 14,
 				"GlobalShadows": true
+			}
+		},
+		"Players": {
+			"$properties": {
+				"CharacterAutoLoads": false
 			}
 		}
 	}

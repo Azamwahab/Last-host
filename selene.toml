@@ -1,2 +1,2 @@
-std = "lasthost"
+std = "roblox"
 exclude = ["tests/*"]

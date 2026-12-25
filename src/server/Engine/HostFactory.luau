@@ -1,0 +1,70 @@
+--!strict
+-- Creates standard R15 host rigs. Every body, including the starting one, comes from here,
+-- so the rig type does not depend on the experience's avatar settings.
+
+local Players = game:GetService("Players")
+
+local HostFactory = {}
+
+local MAX_ATTEMPTS = 3
+local RETRY_DELAY = 1
+
+-- Flat placeholder colors that tell roles apart. Outfits arrive with P2-VISUAL-01.
+local CLOTHING: { [string]: Color3 } = {
+	Civilian = Color3.fromRGB(150, 120, 90),
+	PoliceOfficer = Color3.fromRGB(45, 65, 110),
+	Soldier = Color3.fromRGB(85, 95, 60),
+}
+local SKIN = Color3.fromRGB(200, 160, 130)
+
+local function describe(classId: string): HumanoidDescription
+	local description = Instance.new("HumanoidDescription")
+	local clothing = CLOTHING[classId] or CLOTHING.Civilian
+	description.HeadColor = SKIN
+	description.LeftArmColor = SKIN
+	description.RightArmColor = SKIN
+	description.TorsoColor = clothing
+	description.LeftLegColor = clothing
+	description.RightLegColor = clothing
+	return description
+end
+
+-- Yields. Returns nil if a valid R15 rig could not be created.
+function HostFactory.create(
+	classId: string,
+	health: number,
+	maxHealth: number,
+	position: Vector3,
+	parent: Instance
+): Model?
+	for attempt = 1, MAX_ATTEMPTS do
+		local ok, result = pcall(function(): Model
+			return Players:CreateHumanoidModelFromDescriptionAsync(describe(classId), Enum.HumanoidRigType.R15)
+		end)
+		if ok then
+			local model = result :: Model
+			local humanoid = model:FindFirstChildOfClass("Humanoid")
+			local root = model:FindFirstChild("HumanoidRootPart")
+			if humanoid and root and humanoid.RigType == Enum.HumanoidRigType.R15 then
+				model.Name = classId
+				model:SetAttribute("HostClass", classId)
+				humanoid.BreakJointsOnDeath = false
+				humanoid.MaxHealth = maxHealth
+				humanoid.Health = health
+				model:PivotTo(CFrame.new(position))
+				model.Parent = parent
+				return model
+			end
+			model:Destroy()
+			warn(`[LastHost] created rig for {classId} is not a complete R15 rig`)
+			return nil
+		end
+		warn(`[LastHost] rig creation attempt {attempt} failed: {result}`)
+		if attempt < MAX_ATTEMPTS then
+			task.wait(RETRY_DELAY)
+		end
+	end
+	return nil
+end
+
+return HostFactory

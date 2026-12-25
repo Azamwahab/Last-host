@@ -7,6 +7,10 @@ local function isNonEmptyString(value: any): boolean
 	return type(value) == "string" and value ~= ""
 end
 
+local function isPositive(value: any): boolean
+	return type(value) == "number" and value > 0 and value < math.huge
+end
+
 function ConfigValidator.validate(config: any): { string }
 	local errors: { string } = {}
 
@@ -25,6 +29,27 @@ function ConfigValidator.validate(config: any): { string }
 	check(config.requiredRig == "R15", "requiredRig must be R15")
 	check(config.isTestFixture == true, "isTestFixture must be true in the foundation build")
 	check(config.useDataStores == false, "useDataStores must be false in the foundation build")
+
+	local possession = config.possession
+	if type(possession) ~= "table" then
+		table.insert(errors, "possession must be a table")
+	else
+		for _, key in { "range", "cooldown", "pendingTimeout", "requestBurst", "requestsPerSecond" } do
+			check(isPositive(possession[key]), `possession.{key} must be a positive number`)
+		end
+		check(type(possession.requireLineOfSight) == "boolean", "possession.requireLineOfSight must be a boolean")
+	end
+
+	local classes = config.hostClasses
+	if type(classes) ~= "table" then
+		table.insert(errors, "hostClasses must be a table")
+	else
+		check(classes[config.startingClass] ~= nil, "startingClass must name a host class")
+		for name, class in classes do
+			check(isPositive(class.maxHealth), `hostClasses.{name}.maxHealth must be a positive number`)
+			check(type(class.possessable) == "boolean", `hostClasses.{name}.possessable must be a boolean`)
+		end
+	end
 
 	local fixture = config.fixture
 	if type(fixture) ~= "table" then
