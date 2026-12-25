@@ -1,5 +1,5 @@
 # Deferred Roblox Studio verification queue
-S01–S02 are **STUDIO-PENDING** (build from `2169aaf`, SHA-256 `50af50cd32de…`). S03–S18 are **NOT IMPLEMENTED / NOT RUN**. As relevant candidate becomes available, change to STUDIO-PENDING, then actual pass/fail/blocked with build/commit, environment, date, evidence and issue. This is a test plan, not evidence.
+S01–S06 are **STUDIO-PENDING** (source `f26ce9f`, test place SHA-256 `719162242cd4…`). S07–S18 are **NOT IMPLEMENTED / NOT RUN**. As relevant candidate becomes available, change to STUDIO-PENDING, then actual pass/fail/blocked with build/commit, environment, date, evidence and issue. This is a test plan, not evidence.
 
 | ID | Phase | Ordinary Studio / device check | Required observation |
 |---|---|---|---|
@@ -24,10 +24,43 @@ S01–S02 are **STUDIO-PENDING** (build from `2169aaf`, SHA-256 `50af50cd32de…
 
 Before P3: resolve critical P0–P2 engine defects, obtain creator gameplay and visual acceptance. Document any approved prototype-only exception (physical device unavailable etc.); never mislabel. Later phase checks (seed batches/physical navigation, infection/sync, persistence, purchases, full profiling, multiplayer) added when authorized; master gates retained. No production service testing in local prototype.
 
-## P0 steps (S01, S02)
-1. Open `build/LastHost.rbxlx` in Studio. Work on a local copy; do not publish.
-2. Set Game Settings → Avatar → R15 if the option is available for the local file. The rig type is not stored in source.
-3. Press Play. Expect `server ready` and `client ready` in Output, no errors and no non-R15 warning.
-4. Spawn on the green pad. Walk, jump and rotate the camera around both walls and the low cover; no gaps, snags or falls.
-5. Stop. In Workspace/TestFixture check the floor, walls, cover and five markers; marker parts are translucent and you pass through them.
-6. Report pass/fail with a screenshot and any Output errors.
+## Steps for S01–S06
+Open `build/LastHost-Test.rbxlx` in Studio on a local copy; do not publish. Keep the Output window open.
+
+**Start (S01, S02)**
+1. Press Play. Expect `server ready`, `client ready`, `[DevTest] ready`, then `ControlGranted`. No errors.
+2. You are a blue-clothed police officer on the green pad. Walk, jump and turn the camera around the walls and cover. No gaps, snags or falls.
+3. Five hosts stand at the markers.
+
+**Transfers (S03, S04, S06).** Wait 6 s between successful transfers.
+
+| Key | From the spawn pad | Expect |
+|---|---|---|
+| 1 | Soldier in front | `TransferCommitted`; you now move the soldier |
+| 0 | Starting body | Back in the police officer |
+| 2 | Far corner | `OutOfRange` |
+| 3 | Behind the tall wall | `Obstructed` |
+| 4 | Disabled host | `TargetUnavailable` |
+| 5 | Occupied host | `TargetOccupied` |
+| R | Repeat the last request | `StaleRequest` |
+| B | Ten requests at once | A few replies, then silence |
+
+After each transfer compare the printed table: the soldier keeps hp=97, infection=12 and AssaultRifle=17; exactly one body besides the occupied host shows `Player`.
+
+**Unverified engine behavior to watch**
+
+| ID | Question | Failure sign |
+|---|---|---|
+| E01 | Does the old body stay in the world after `Player.Character` changes? | Old body vanishes or `Removed` appears |
+| E02 | Do default controls and camera follow the new body? | No movement, or camera stays behind |
+| E03 | Do repeated `CharacterAdded` events leave duplicate controls or camera jumps? | Double input, drift after several transfers |
+| E04 | Does the client own the new body's physics and the server the old one? Turn on Network owners in visualization options | Laggy movement, or old body still moves with input |
+| E05 | Does the old body stop when left while running or jumping? | It keeps running or floats |
+| E06 | Do created rigs animate, stand at the right height and count as R15? | Sliding, sunken feet, rig warnings |
+| E07 | Does the health bar follow the new body, with no healing? | Wrong or rising health |
+| E08 | Does death end control without respawn? Use Reset Character | New body appears, or no `ControlLost` |
+| E09 | Two-player local server: both request the same host (S05) | Both control it, or neither gets a reply |
+| E10 | Player leaves: does the body stay as an idle host? | Errors in Output |
+| E11 | Is anything missing because the engine never loads a character itself (StarterGui, default sounds)? | Missing interface or sound |
+
+Note: after death there is no way back yet; stop and press Play again. Report each ID as pass or fail with Output text or a short recording.

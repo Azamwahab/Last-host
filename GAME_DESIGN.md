@@ -10,6 +10,13 @@ Authoritative complete specification: `LAST_HOST_Master_Handoff.md` v1.2, §§02
 - Polished non-photorealistic urban visual direction inspired by supplied video; standard R15 regular infected with varied skin/clothing, no custom zombie meshes; maintain compatible human rigs. Visual quality reviewed alongside gameplay.
 - Cloud implementation allowed through P2, task approval still required; no P3 until Studio test/fix/approval. No publishing/spending/live changes without authorization.
 
+## Implemented provisionally (P1, untested in Studio)
+100-stud range, 6 s cooldown and required line of sight, all in `src/shared/Config.luau`. Choices made in P1, open to creator change:
+- Range is measured between body centers. Line of sight is clear if the source head sees the target's head or upper torso, so low cover does not block it.
+- Other host bodies never block line of sight.
+- Cooldown starts on a successful transfer. Rejected or failed transfers cost nothing.
+- The starting body is a Police Officer rig, not the player's own avatar.
+
 ## Proposed and pending
 See master for all values: 100 stud range, 6 s cooldown, 3 s emergency window, 15% AI outgoing/20% AI incoming damage, six human classes, four infected + boss, Runner/Brute compatibility, permanent research and session reset sync/energy, sample thresholds/RP, mission templates, difficulty/economy/failure values, eight draft SKUs, wave cadence/extraction/shelter penalty. Treat all as provisional; do not silently finalize or discard. See art specs for proposed palette, map dimensions, fictional urban setting, R15 variant colors and optional animations. P2 proposed fixed ~160×160 slice, police frontage, enterable convenience store, street/alley, 3 representative weapons, Walker-first and 5-minute encounter. Do not implement full infection/mutation/progression before scheduled phases. Preserve neutral fixture for diagnosis.
 

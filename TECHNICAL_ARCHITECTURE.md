@@ -1,17 +1,44 @@
 # LAST HOST — Technical architecture
-## Actual structure (P0)
-| Source | Place location |
+## Actual structure (P1)
+| Source | Role |
 |---|---|
-| `src/shared` | ReplicatedStorage/LastHostShared (`Config`, `ConfigValidator`) |
-| `src/server` | ServerScriptService/LastHostServer (`Bootstrap`) |
-| `src/client` | StarterPlayerScripts/LastHostClient (`Bootstrap`) |
+| `src/shared` | `Config`, `ConfigValidator`, `PossessionProtocol` (network contract) |
+| `src/server/Core` | Pure logic without Roblox APIs: `HostRegistry`, `Consciousness`, `AIHandoff`, `PossessionService` |
+| `src/server/Engine` | `RobloxBodies` (engine adapter), `HostFactory` (R15 rigs) |
+| `src/server/GameSession`, `Bootstrap` | Wires one session per server; players join it as separate consciousnesses |
+| `src/client/Bootstrap` | Entry point only; default Roblox camera and controls |
 | `src/world/TestFixture.model.json` | Workspace/TestFixture |
-| `default.project.json` | Mapping, lighting, StreamingEnabled=false (fixture only; revisit later) |
+| `src/devtest` | Studio-only test bench, mapped only by `test.project.json` |
 
-Other services named below are contracts for later phases and do not exist yet. See master §12.
+Two Rojo projects share the source: `default.project.json` (main) and `test.project.json` (main plus test bench). Keep their common settings identical. Services listed below but not above do not exist yet.
+
+## Ownership model
+- **Identity:** body `<session>:B<n>`, consciousness `<session>:C<n>`, transfer `<session>:T<n>`. Never reused within a session.
+- **Body state:** health, max health, infection, ammo and equipment live on the body. Session resources, progression and cooldown live on the consciousness. A transfer copies neither.
+- **Controllers:** `AI → Player | Unavailable`, `Player → AI | Unavailable`, `Unavailable → AI` only when the reason is `Disabled`. Every change raises the body's generation.
+- **AI leases:** AI may act only through `AIHandoff:run(lease, step)`. A lease is valid for one generation, so delayed callbacks cannot move a possessed body. P2-AI-01 supplies the real driver.
+
+## Transfer sequence
+1. `begin`: rate limit → payload shape → request ID → session → no pending transfer → eligibility. Creates a pending transfer that expires after 3 s.
+2. `commit`: consumes the pending transfer once, repeats all eligibility checks and compares generations.
+3. Without yielding: stop target AI → swap ownership → engine attach/detach. An engine step that yields counts as a failure.
+4. Success starts the cooldown and gives the old body to AI. Failure restores the original body. If that also fails, the consciousness becomes `Faulted` and cannot transfer.
+
+`request` runs both steps back to back today. P1-CONTROL-01 can place a transition or streaming wait between them.
+
+## Client notification contract
+Defined in `src/shared/PossessionProtocol.luau`: `ControlGranted`, `TransferCommitted`, `TransferRejected`, `ControlLost`, each with an increasing `revision`. Clients switch camera and input only on confirmed ownership.
+
+## Engine facts used
+Source: Roblox `creator-docs` at `83b1fed`, read 2026-12-25. Behavior in a running game is unverified.
+- `Player.Character` can be assigned and `CharacterAdded` fires soon after.
+- `Workspace.PlayerCharacterDestroyBehavior` can destroy a replaced character and scripts cannot change it, so both projects set `Disabled`. **Without this, possession could delete the old body.**
+- `Players.CharacterAutoLoads` is off, because an automatic respawn would create a new body.
+- `CreateHumanoidModelFromDescriptionAsync` takes an explicit R15 rig type, so rigs do not depend on avatar settings.
+- `SetNetworkOwner` covers the connected assembly and fails on anchored parts. AI bodies are set to the server explicitly, because the engine otherwise assigns nearby parts to clients.
 
 ## Source-controlled workflow
-Git source is authoritative. Tool versions are pinned in `rokit.toml` (Rojo 7.8.1, StyLua 2.7.0, Selene 0.33.0, Lune 0.11.2). Build output is ignored and reproduced with `scripts/verify.sh`; commit plus SHA-256 identify a candidate. No publishing. Test in an isolated local copy and reconcile any Studio edits into source before accepting a baseline.
+Git source is authoritative. Tool versions are pinned in `rokit.toml` (Rojo 7.8.1, StyLua 2.7.0, Selene 0.33.0, Lune 0.11.2, luau-lsp 1.71.0). Build output is ignored and reproduced with `scripts/verify.sh`; commit plus SHA-256 identify a candidate. No publishing. Test in an isolated local copy and reconcile any Studio edits into source before accepting a baseline.
 
 ## Key contracts (implement at assigned phase)
 | Domain | Invariant |

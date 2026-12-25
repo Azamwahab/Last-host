@@ -1,4 +1,10 @@
 # Changelog
+## 2026-12-25 — P1-HOST-POSSESSION-01 (`f26ce9f`)
+- Added host registry, consciousness records, AI leases and server-authoritative possession with rollback.
+- Players now start in a server-created R15 police officer. Automatic respawn and destruction of replaced characters are off in the place settings.
+- Added two fixture markers, a separate Studio test place, full Roblox lint definitions and type analysis.
+- Simulated tests and builds pass; Studio checks pending.
+
 ## 2026-12-25 — P0-FOUNDATION-01 (`2169aaf`)
 - Imported v1.2 package into the private repository (`9b43c1a`); verified 13 project skills.
 - Added minimal Rojo/Luau foundation, neutral test fixture, pinned tools and verification script.

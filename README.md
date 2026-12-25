@@ -2,7 +2,7 @@
 
 Roblox zombie possession roguelite. *Your body is disposable. Your consciousness isn't.*
 
-**Status:** P0 foundation only (no gameplay). Current state: `CURRENT_HANDOFF.md`; document map: `PROJECT_INDEX.md`.
+**Status:** P1 host and possession source, not yet tested in Studio. Current state: `CURRENT_HANDOFF.md`; document map: `PROJECT_INDEX.md`.
 
 ## Build and check
 Install the versions in `rokit.toml` with [Rokit](https://github.com/rojo-rbx/rokit) (`rokit install`), or with Cargo:
@@ -11,7 +11,9 @@ Install the versions in `rokit.toml` with [Rokit](https://github.com/rojo-rbx/ro
 cargo install rojo@7.8.1 stylua@2.7.0 selene@0.33.0 lune@0.11.2 --locked
 ```
 
-Then run `./scripts/verify.sh`. It writes `build/LastHost.rbxlx`. To build only:
+For type analysis, also install luau-lsp 1.71.0 and run `./scripts/fetch-types.sh` once.
+
+Then run `./scripts/verify.sh`. It writes `build/LastHost.rbxlx` and the Studio test place `build/LastHost-Test.rbxlx`. To build only:
 
 ```
 rojo build default.project.json -o build/LastHost.rbxlx

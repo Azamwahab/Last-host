@@ -1,14 +1,20 @@
 # Current handoff — LAST HOST
-25 Dec 2026 (UTC) · v1.2 · P0 foundation candidate, awaiting creator review.
+25 Dec 2026 (UTC) · v1.2 · P1-HOST-POSSESSION-01 candidate, awaiting creator review.
 
-**Candidate:** `Azamwahab/Last-host`, branch `claude/kind-darwin-ps9lxv`, source commit `2169aaf`. Design import `9b43c1a`; starting commit `d4ad470` (README only). `main` untouched.
+**Candidate:** `Azamwahab/Last-host`, branch `claude/kind-darwin-ps9lxv`, source commit `f26ce9f`. Baseline: P0 at `9ad21f5`, provisionally accepted by the creator. `main` untouched.
 
-**Contents:** Rojo mapping, `Config`/`ConfigValidator`, server and client bootstraps (no gameplay), neutral 112×112 fixture, pinned tools, `scripts/verify.sh`. 13 project skills installed; `development-manager` and `quality-reviewer` applied.
+**Contents:** host registry, consciousness records, AI lease contract, two-step possession with rollback, Roblox adapter, client event contract, Studio-only test place. Structure and contracts: `TECHNICAL_ARCHITECTURE.md`.
 
-**Checks passed:** StyLua check, Selene (minimal local std), 8 config checks, Rojo build (identical across two runs), 94 built-file checks. These are not engine tests.
+**Checks passed:** StyLua, Selene with full Roblox definitions, Luau type analysis, 11 config checks, 12 simulated possession tests, two Rojo builds, 129 built-file checks. The tests use an engine double.
 
-**Not verified:** anything in Studio (S01, S02), R15 avatar setting, Luau type analysis (no analyzer run), native skill discovery in a new session.
+**Not verified:** all in-engine behavior, S01–S06. No in-engine possession has been run.
 
-**Next:** creator runs S01/S02 in `PENDING_STUDIO_TESTS.md` and reviews. Proposed next task P1-HOST-01, not authorized.
+**Known limits:**
+- Range uses server-seen positions, but a client simulates its own body and could falsify its position. Movement checks are not implemented.
+- When the controlled body dies, control ends and nothing respawns. Emergency transfer is P2-SURVIVAL-01.
+- Released bodies stand still until P2-AI-01. Camera and input handling are P1-CONTROL-01.
+- Equipment and ammo are stored values only; ammo counts are placeholders.
 
-**Cloud gate:** P0–P2 work continues only after each provisional acceptance. No P3 before actual Studio tests, fixes and creator gameplay/visual approval. No merge or publish without authorization.
+**Next:** creator runs S01–S06 with the test place and reviews. Proposed next task P1-CONTROL-01, not authorized.
+
+**Cloud gate:** no P3 before actual Studio tests, fixes and creator gameplay/visual approval. No merge or publish without authorization.

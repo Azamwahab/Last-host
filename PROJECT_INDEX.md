@@ -1,17 +1,17 @@
 # LAST HOST — Project index
-Current design baseline: v1.2 (25 Dec 2026; skill-pack addition). Status: P0 foundation BUILD-VERIFIED, STUDIO-PENDING, awaiting creator review.
+Current design baseline: v1.2 (25 Dec 2026; skill-pack addition). Status: P1 host and possession source BUILD-VERIFIED with simulated tests; everything in-engine STUDIO-PENDING.
 
 | Item | Current state |
 |---|---|
-| Active task | P0-FOUNDATION-01 complete in cloud; stopped for creator review. P1 not authorized |
+| Active task | P1-HOST-POSSESSION-01 (P1-HOST-01 + P1-POSSESSION-01) complete in cloud; stopped for creator review. P1-CONTROL-01 not authorized |
 | Cloud scope | P0–P2 only, one approved package at a time |
-| Source repository/branch/commit | `Azamwahab/Last-host` (private), branch `claude/kind-darwin-ps9lxv`, source candidate `2169aaf` (design import `9b43c1a`, start `d4ad470` on `main`) |
-| Place/build artifact | `build/LastHost.rbxlx`, ignored by Git, reproducible with `scripts/verify.sh`; SHA-256 `50af50cd32de4fdab1425c691852d59bdb39612f13a56bb00f129c05cb09e2fc` |
-| Accepted implementation baseline | None until creator approves |
+| Source repository/branch/commit | `Azamwahab/Last-host` (private), branch `claude/kind-darwin-ps9lxv`, source candidate `f26ce9f` |
+| Place/build artifacts | `build/LastHost.rbxlx` (SHA-256 `576b8c2fc85a70c4e27026c85672ea1f763cd4c04d46c525c1d5deff9a1fabd1`) and Studio test place `build/LastHost-Test.rbxlx` (`719162242cd450ca864b561efd487c84823a2666f4aec0d551e288ca2ce02460`); ignored by Git, reproducible with `scripts/verify.sh` |
+| Accepted implementation baseline | P0 at `9ad21f5`, provisionally accepted for cloud work (Studio pending). P1 not yet accepted |
 | Studio | Not available in cloud; engine checks pending |
 | Physical device | Redmi Note 12 Pro 4G, no measurements |
 | Asset intake | No imported/approved assets |
-| Next gate | P0 provisional source/build review; mandatory complete engine/visual P0–P2 gate before P3 |
+| Next gate | Creator review of P1 source; S01–S06 in Studio strongly advised before P1-CONTROL-01. Full P0–P2 engine/visual gate before P3 |
 
 ## Authoritative files
 | File | Responsibility |
@@ -31,8 +31,9 @@ Current design baseline: v1.2 (25 Dec 2026; skill-pack addition). Status: P0 fou
 | `TESTING_GUIDELINES.md`, `PENDING_STUDIO_TESTS.md` | Verification procedure and deferred engine tests |
 | `CHANGELOG.md`, `CURRENT_HANDOFF.md` | Current state and meaningful changes |
 | `prompts/P0-FOUNDATION-01.md` | Only active implementation prompt |
-| `default.project.json`, `src/`, `rokit.toml` | Rojo mapping, Luau source, fixture model, pinned tools |
-| `tests/`, `scripts/verify.sh` | Pure logic and built-file checks; one-command verification |
+| `default.project.json`, `src/`, `rokit.toml`, `roblox.yml` | Rojo mapping, Luau source, pinned tools, Selene Roblox definitions |
+| `test.project.json`, `src/devtest/` | Studio-only possession test place; not in the main build |
+| `tests/`, `scripts/` | Simulated tests, built-file checks, `verify.sh`, `fetch-types.sh` |
 | `archive/LAST_HOST_Master_Handoff_v1.0.md` | Unchanged historical baseline; not current operating instructions |
 
 Update actual paths, candidate IDs, status and gate after each task. Do not invent missing details.
