@@ -1,4 +1,13 @@
 # Changelog
+## 2026-12-25 — P2-SURVIVAL-01 (`b9d6a0d`)
+- A host's death now opens one 3 s rescue window, judged by the server from where the host died and free of the possession cooldown.
+- Without a rescue the mission fails once, with survival time, possessions and infected defeated by the player.
+- Added a restart that replaces the whole session. Added the emergency card, failure panel and a fixed camera without a host.
+- A host that cannot be recovered after three attempts now fails the run instead of leaving the player stuck.
+- Added survival tests, a simulated run of the real server scripts, and test-place keys for each survival case.
+- Formatted 29 existing files with the pinned StyLua, whitespace and trailing commas only (`8caf99d`).
+- Simulated tests and builds pass; Studio checks pending.
+
 ## 2026-12-25 — P2-AI-01 (`23bf14b`)
 - Added survivor and Walker AI under a central, lease-checked director, with path following, separation, corpse cleanup and dormancy.
 - The main build now runs a live arena encounter; the test place keeps frozen fixtures and new encounter keys.

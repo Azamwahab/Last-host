@@ -3,10 +3,10 @@
 | Source | Role |
 |---|---|
 | `src/shared` | `Config`, `ConfigValidator`, `PossessionProtocol`, `CombatProtocol` (network contracts) |
-| `src/server/Core` | Pure logic without Roblox APIs: `HostRegistry`, `Consciousness`, `AIHandoff`, `PossessionService`, `CombatService`, `DamageRules`, `Vitals`, `RigLookup` |
+| `src/server/Core` | Pure logic without Roblox APIs: `HostRegistry`, `Consciousness`, `AIHandoff`, `PossessionService`, `CombatService`, `DamageRules`, `Vitals`, `RigLookup`, `RunStats`, `RunLifecycle` |
 | `src/server/Core/AI` | Pure NPC logic: `Director`, `HumanBrain`, `WalkerBrain`, `Navigator`, `Vec`, `Types` |
 | `src/server/Engine` | `RobloxBodies`, `RobloxCombat`, `RobloxAI` (engine adapters), `HostFactory` (R15 rigs) |
-| `src/server/GameSession`, `Encounter`, `Bootstrap` | One session per server, its live arena encounter and player joins |
+| `src/server/GameSession`, `Encounter`, `Bootstrap` | One session at a time, its live arena encounter, player joins and restarts |
 | `src/client/Core` | Pure client logic: `PossessionClient`, `CombatClient`, `Targeting`, `CameraTransition`, `HudModel`, `Layout`, `Locomotion`, `Recoil`, `AssetBudget`, `NpcPresentation` |
 | `src/client/View` | Roblox adapters: `CameraController`, `Highlights`, `Hud`, `Input`, `Movement`, `CombatEffects`, `NpcView` |
 | `src/client/Bootstrap`, `ControllerHandle` | One controller per client; default Roblox movement and camera outside transfers |
@@ -17,7 +17,7 @@
 Two Rojo projects share the source: `default.project.json` (main) and `test.project.json` (main plus test bench). Keep their common settings identical. Services listed below but not above do not exist yet.
 
 ## Ownership model
-- **Identity:** body `<session>:B<n>`, consciousness `<session>:C<n>`, transfer `<session>:T<n>`. Never reused within a session.
+- **Identity:** body `<session>:B<n>`, consciousness `<session>:C<n>`, transfer `<session>:T<n>`, emergency `<session>:E<n>`. Never reused; a restart uses a new session ID.
 - **Body state:** health, max health, infection, equipment, equipped weapon, magazine, reserve, reload and fire cadence live on the body. Infected are bodies too, with `possessable = false`. Session resources, progression and cooldown live on the consciousness. A transfer copies neither.
 - **Controllers:** `AI → Player | Unavailable`, `Player → AI | Unavailable`, `Unavailable → AI` only when the reason is `Disabled`. Every change raises the body's generation.
 - **AI leases:** AI may act only while its lease is current. A lease is valid for one generation, so delayed callbacks cannot move a possessed body.
@@ -31,12 +31,26 @@ Two Rojo projects share the source: `default.project.json` (main) and `test.proj
 `request` runs both steps back to back today. P1-CONTROL-01 can place a transition or streaming wait between them.
 
 ## Client contract and controller
-Defined in `src/shared/PossessionProtocol.luau`. Three remotes: `RequestPossession`, `QueryPossession` (`Sync`, `Targets`; separate rate limit) and `PossessionEvent`.
+Defined in `src/shared/PossessionProtocol.luau`. Four remotes: `RequestPossession`, `QueryPossession` (`Sync`, `Targets`; separate rate limit), `RequestRestart` and `PossessionEvent`.
 - Control events raise `revision`; `Snapshot` and `Targets` do not. Each event carries phase, controlled body summary and cooldown, so the newest one is sufficient.
 - The client syncs on start, while it has no body, after a timeout, a revision gap or a stale-sequence rejection, and when its character differs from the confirmed body for 1.5 s.
 - `Targets` is a server dry run of the same checks; the client only filters it by camera visibility and orders it by aim. The request is validated again.
 - One request in flight; a 3 s timeout releases input. `ControllerHandle` shares the single request sequence with the Studio test keys.
 - Camera: hold on request, blend on confirmation, restore on rejection, timeout or missing rig. No body is moved for it.
+
+## Emergency possession
+- **Entry:** `bodyLost(id, "Dead")` for a controlled body. The first report wins: the body becomes `Unavailable/Dead` for good, its lease, reload and pending transfer end, physics return to the server, and the consciousness enters `Emergency` with a new ID, one deadline (3 s) and an anchor: the root and eye positions the server saw at that moment. Later reports change nothing.
+- **Not a death:** a rig that leaves the world (`HostRemoved`), an engine that cannot restore control (`LinkLost`) or a failed start (`StartFailed`) fails the run without a rescue. A leaving player or closing session does neither.
+- **Rescue:** an ordinary request that also names the emergency. Range (100 studs) and line of sight are measured from the anchor; class, health, occupancy and generation are checked as usual and again at commit. Only the cooldown is skipped. Requests without the ID are refused during an emergency, and an ID is useless after it.
+- **Failed commit:** the target returns to AI and the same emergency continues with its original deadline. If the character cannot be cleared, the run fails. Nothing gives a dead body back.
+- **Client:** targeting opens by itself and preselects the best host, visible ones first. The countdown is an estimate that can only shrink; the server decides expiry. The camera orbits a local anchor, not the corpse.
+
+## Run lifecycle
+- **Failure:** `Failed` is final for a consciousness and is announced once with `RunStats`: time from first control to failure, committed possessions, and infected the player killed or took at least 25% of the health from while in direct control. AI kills never count. Nothing is stored.
+- **Restart:** `RunLifecycle` accepts a request only from the first player, in the current session, when every player has failed; it is rate-limited, and a repeat names a session that no longer exists. It opens a new `GameSession` before closing the old one, so a failure to open leaves the old one answering.
+- **Closing:** disconnects remotes, revokes leases, clears characters, drops records and destroys the session's `Hosts` folder. Loops, rig creation and path results of an old session find it closed and do nothing; late rigs are destroyed.
+- **Starting:** AI is held until the arena is populated. A start without Walkers or a player body, or longer than 45 s, fails with `StartFailed` and can be retried.
+- **Client:** adopts a new session from its first snapshot and ignores the old one from then on.
 
 ## Combat
 - **Request:** `RequestCombat` carries `requestId`, session, body, controller generation, action (`Fire`, `Reload`, `Equip`), weapon and, for fire, an aim point. No damage or hit is accepted from a client. Separate sequence and rate limit from possession.
@@ -56,11 +70,11 @@ Defined in `src/shared/PossessionProtocol.luau`. Three remotes: `RequestPossessi
 - **Walkers:** score visible humans, attackers and gunfire by distance, recent damage and noise; switch only for a 25% better score. Player and AI humans are scored alike. Bites go through `meleeAsAI`, which rechecks target, range, sight, reach and cadence.
 - **Survivors:** use `fireAsAI`, `reloadAsAI` and `equipAsAI` with the body's own ammunition; fire only when the first thing hit would be the target.
 - **Crowds:** collision group `LastHostHosts` does not collide with itself; steering pushes agents apart.
-- **Cleanup:** dead bodies leave after 20 s or beyond 10, except a player's character.
+- **Cleanup:** dead bodies leave after 20 s or beyond 10, except while they are a player's character.
 - **Client:** the server sets `AIControlled` and `AIPhase` attributes. `NpcView` animates up to 20 nearby AI rigs, never the player's character, and shows the wind-up. `NpcShot` events carry presentation only, at most 20 a second.
 
 ## Failure handling
-Each engine call in a rollback runs independently. If the source cannot be restored, nobody controls anything (`Faulted`, character cleared) and `reconcile()` retries up to three times. A body whose physics cannot be returned to the server is disabled until a retry succeeds.
+Each engine call in a rollback runs independently. If the source cannot be restored, nobody controls anything (`Faulted`, character cleared) and `reconcile()` retries up to three times, then the run fails with `LinkLost`. If the source died meanwhile, an emergency starts instead. A body whose physics cannot be returned to the server is disabled until a retry succeeds.
 
 ## Required before public testing
 Server-side movement validation (speed, teleport, noclip) for client-owned bodies, so range and line of sight cannot be beaten with a faked position. Not implemented.

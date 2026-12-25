@@ -1,5 +1,5 @@
 # Deferred Roblox Studio verification queue
-S01–S10, S12 and S16 are **STUDIO-PENDING** (source `23bf14b`, test place SHA-256 `5ce1faba34de…`); S12 covers the arena only, not doors, shop or alley. S15 applies to the current controls and HUD. S11, S13, S14, S17 and S18 are **NOT IMPLEMENTED / NOT RUN**. As relevant candidate becomes available, change to STUDIO-PENDING, then actual pass/fail/blocked with build/commit, environment, date, evidence and issue. This is a test plan, not evidence.
+S01–S12 and S16 are **STUDIO-PENDING** (source `b9d6a0d`, test place SHA-256 `70674666418b…`); S12 covers the arena only, not doors, shop or alley. S15 applies to the current controls and HUD. S13, S14, S17 and S18 are **NOT IMPLEMENTED / NOT RUN**. As relevant candidate becomes available, change to STUDIO-PENDING, then actual pass/fail/blocked with build/commit, environment, date, evidence and issue. This is a test plan, not evidence.
 
 | ID | Phase | Ordinary Studio / device check | Required observation |
 |---|---|---|---|
@@ -42,7 +42,7 @@ Open `build/LastHost-Test.rbxlx` in Studio on a local copy; do not publish. Keep
 | D11 | Wait 6 s, return to the police officer | Same body, same HP and ammo; soldier stands idle where you left it |
 | D12 | Keys (wait 6 s between successes): 1 soldier, 0 start, 2 far, 3 wall, 4 disabled, 5 occupied | 1 and 0 transfer; "Out of range", "No line of sight", "Host unavailable", "Host already controlled"; camera and input stay usable |
 | D13 | P, then B, after any request | Server refuses (`StaleRequest`), a few replies then silence; no transfer, input stays usable |
-| D14 | Reset Character | "Host lost", HUD host panels hide, button shows NO LINK; no respawn |
+| D14 | Reset Character | The emergency starts (see R1); no respawn |
 
 ## Mobile checklist (S07, S15)
 Use Studio device emulation (640×360 and 720×400 landscape), then the Redmi Note 12 Pro 4G when a private test is possible.
@@ -78,7 +78,7 @@ Damage lines print in Output as `damage B1 -> B7 base=25 x1 = 25 hp=75`. N resto
 | C14 | Possess the soldier, then H, then J | You take `x1 = 10` at once; the officer now takes `x0.2 = 2` |
 | C15 | Press Q to target, then click; click during the camera glide | No shot and no ammunition used |
 | C16 | Shoot toward an infected behind a wall; shoot another human | Shot stops at the wall; humans take no damage |
-| C17 | H until you die | "Host lost", weapon panel and crosshair hide, clicking does nothing |
+| C17 | H until you die | The emergency starts (R1); weapon panel hides, clicking fires nothing |
 
 ## Combat on touch (M8–M11)
 | # | Do | Expect |
@@ -105,10 +105,36 @@ Press M for the live encounter (4 AI survivors, 8 Walkers); M again restarts it.
 | A10 | L, and let fights produce corpses | Body stops acting and blocking; removed after about 20 s, never more than about 10 |
 | A11 | Crowd a doorway-sized gap or corner | Bodies pass through one another, none enter walls or the floor |
 | A12 | Let a Walker attack across the low barrier and a wall | No damage through either |
-| A13 | Die | No control, the arena keeps running, your body stays, no errors |
+| A13 | Die and let the countdown run out | Mission failed; the arena keeps running behind the panel; your last body is removed after about 20 s; no errors |
 | A14 | M five times over five minutes, then F | No leftover rigs or agents, counts match, no growing lag |
 | A15 | Run `LastHost.rbxlx` (main build) | The encounter starts by itself; no test keys |
 | A16 | Phone or device emulation, during a fight | Controls stay usable; note frame rate and any stutter (measurement, not a pass mark) |
+
+## Emergency and restart checklist (S11, S16)
+Test place, fixture mode (press Z first) unless stated. The kill keys end your host the way damage does. Wait 6 s after a rescue before an ordinary possession.
+
+| # | Do | Expect |
+|---|---|---|
+| R1 | 6 near the soldier | Red "! HOST LOST" card at the top with a 3.0 s countdown and bar; the soldier is already selected with a strong cyan outline and its class and HP are shown; the button reads LINK. No slow motion, no screen tint |
+| R2 | Q (or tap LINK) within 3 s | Camera glides from the dead host to the soldier; soldier keeps HP 97, infection 12% and ammo; the 6 s cooldown starts; the old host stays dead on the ground |
+| R3 | 7, then Q | Same rescue although possession was recharging |
+| R4 | 8 | "No host in reach", button NO HOST; after 3 s the mission fails |
+| R5 | 9 from the spawn | Same as R4: the far host and the walled-off host are never offered |
+| R6 | `-`, wait until the offered host falls | Its outline disappears, countdown continues, no error |
+| R7 | `=` | Countdown runs once and is never extended by the repeated deaths |
+| R8 | `[`, then Q twice | First attempt "Transfer failed" with the countdown still running; the second works. You never control the dead host |
+| R9 | Die with several hosts in reach; C, then X | C cycles, X returns to the best host; targeting cannot be closed |
+| R10 | Die facing away from the only host | Camera turns to it once, quickly; with Reduce Motion it cuts |
+| R11 | During an emergency, move, click, R, V, zoom, rotate | Only rotating and zooming do anything; the camera stays at the place of death and cannot travel |
+| R12 | Let the countdown end; press Q, C, X, click | "MISSION FAILED" with cause, time survived, possessions and infected defeated; none of those keys do anything; camera still orbits |
+| R13 | `]` after the window closed | Output shows `TransferRejected` with `RunFailed` (or `NoEmergency` after a rescue or restart); no body is given |
+| R14 | RESTART (or Return); press it again at once | One new run: full HP and ammo, no cooldown, zero statistics, camera behind the new host, mouse and movement normal; Output shows a new session once |
+| R15 | `;` | Five lines `restart N: accepted, repeat RateLimited … folders=1 rigs=9 bodies=9` with identical counts, no errors |
+| R16 | Main build: play, die, restart five times | Each run starts a fresh encounter; no old rigs, sounds, outlines or tracers remain; memory does not climb steadily |
+| R17 | In the encounter, kill 2 infected yourself and let AI kill others, then fail | "Infected defeated" counts yours (killing blow or at least 25% of its health), not the AI's |
+| R18 | Walk or fall out of the world | Either a rescue or "The host left the area"; note which |
+| R19 | Two-player local server: one player fails while the other lives, then both fail | Restart refused with a reason; afterwards only the first player can restart |
+| R20 | Phone or emulation: R1, R2, R9, R12, R14 | LINK, NEXT and BEST reachable by thumb within 3 s; nothing overlaps; RESTART easy to tap; dragging still rotates the view |
 
 ## Unverified engine behavior to watch
 | ID | Question | Failure sign |
@@ -137,5 +163,12 @@ Press M for the live encounter (4 AI survivors, 8 Walkers); M again restarts it.
 | E22 | `LastHostHosts` collision group applies to rigs and accessories | Bodies shove each other or fall through the floor |
 | E23 | Walker stoop and arm raise work with this rig's joints | No posture change (outline still shows), or twisted limbs |
 | E24 | No `AI step failed` in Output | Any such line: report it with the text |
+| E25 | `Humanoid.Died` and health changes give one emergency for every cause of death | None, or two countdowns |
+| E26 | The default camera orbits the local anchor part, with zoom limits and wall handling | Camera at the origin, frozen, jittering, or following the corpse |
+| E27 | `Player.Character = nil` after failure keeps the interface and camera working | HUD vanishes, camera resets, errors from default scripts |
+| E28 | Controls come back after a rescue and after a restart, on keyboard and touch | No movement, joystick missing |
+| E29 | The mouse is released on the failure panel and locked again as before | Cannot click RESTART, or cursor stays free |
+| E30 | The server's record of the place of death matches what the player sees | Hosts in plain reach refused, or odd ones offered |
+| E31 | Replacing the whole `Hosts` folder replicates cleanly | Old rigs linger, `Preparing host` stays, long hitch |
 
-After death there is no way back yet (N does not revive you); stop and press Play again. Report each ID as pass or fail with Output text or a short recording.
+Report each ID as pass or fail with Output text or a short recording.

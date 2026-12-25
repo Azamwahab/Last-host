@@ -1,13 +1,13 @@
 # LAST HOST — Project index
-Current design baseline: v1.2 (25 Dec 2026; skill-pack addition). Status: P1 possession, P2 combat and P2 NPC AI BUILD-VERIFIED with simulated tests; everything in-engine STUDIO-PENDING.
+Current design baseline: v1.2 (25 Dec 2026; skill-pack addition). Status: P1 possession, P2 combat, P2 NPC AI and P2 survival BUILD-VERIFIED with simulated tests; everything in-engine STUDIO-PENDING.
 
 | Item | Current state |
 |---|---|
-| Active task | P2-AI-01 complete in cloud; stopped for creator review. No later task authorized |
+| Active task | P2-SURVIVAL-01 complete in cloud; stopped for creator review. No later task authorized |
 | Cloud scope | P0–P2 only, one approved package at a time |
-| Source repository/branch/commit | `Azamwahab/Last-host` (private), branch `claude/kind-darwin-ps9lxv`, source candidate `23bf14b` |
-| Place/build artifacts | `build/LastHost.rbxlx` (SHA-256 `f6c260d52aaf79abe072738b6d684077c53d717d6db9ef7a6f5c8da08fb5b9c8`) and Studio test place `build/LastHost-Test.rbxlx` (`5ce1faba34de2d9e70e9ef2bb244a45a9b6e3fa3c95955eba6cb249a87eec3e4`); ignored by Git, reproducible with `scripts/verify.sh` |
-| Accepted implementation baseline | P0 `9ad21f5`, P1 `60c54d2` and `25bc0b2`, P2 combat `0bba519`, provisionally accepted for cloud work (Studio pending). P2-AI not yet accepted |
+| Source repository/branch/commit | `Azamwahab/Last-host` (private), branch `claude/kind-darwin-ps9lxv`, source candidate `b9d6a0d` |
+| Place/build artifacts | `build/LastHost.rbxlx` (SHA-256 `83be092054af366429eb9516ddb42fb50d1f825ce4f0d8082dd57034eb2eeac2`) and Studio test place `build/LastHost-Test.rbxlx` (`70674666418bf9572e36e5a71652131075af7f2c105c58afd6f2d8d80abf4511`); ignored by Git, reproducible with `scripts/verify.sh` |
+| Accepted implementation baseline | P0 `9ad21f5`, P1 `60c54d2` and `25bc0b2`, P2 combat `0bba519`, P2 AI `23bf14b`, provisionally accepted for cloud work (Studio pending). P2-SURVIVAL not yet accepted |
 | Studio | Not available in cloud; engine checks pending |
 | Physical device | Redmi Note 12 Pro 4G, no measurements |
 | Asset intake | No imported models, textures or sounds. Five Roblox default animation IDs, provisionally retained |
