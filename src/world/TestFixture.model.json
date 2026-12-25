@@ -1,0 +1,548 @@
+{
+	"className": "Model",
+	"children": [
+		{
+			"name": "Floor",
+			"className": "Part",
+			"properties": {
+				"Anchored": true,
+				"Size": [
+					112,
+					1,
+					112
+				],
+				"CFrame": [
+					0,
+					-0.5,
+					0,
+					1,
+					0,
+					0,
+					0,
+					1,
+					0,
+					0,
+					0,
+					1
+				],
+				"Color": [
+					0.42,
+					0.43,
+					0.45
+				],
+				"Material": "SmoothPlastic",
+				"TopSurface": "Smooth",
+				"BottomSurface": "Smooth"
+			}
+		},
+		{
+			"name": "Boundary_North",
+			"className": "Part",
+			"properties": {
+				"Anchored": true,
+				"Size": [
+					112,
+					8,
+					2
+				],
+				"CFrame": [
+					0,
+					4,
+					-57,
+					1,
+					0,
+					0,
+					0,
+					1,
+					0,
+					0,
+					0,
+					1
+				],
+				"Color": [
+					0.55,
+					0.56,
+					0.58
+				],
+				"Material": "SmoothPlastic",
+				"TopSurface": "Smooth",
+				"BottomSurface": "Smooth"
+			}
+		},
+		{
+			"name": "Boundary_South",
+			"className": "Part",
+			"properties": {
+				"Anchored": true,
+				"Size": [
+					112,
+					8,
+					2
+				],
+				"CFrame": [
+					0,
+					4,
+					57,
+					1,
+					0,
+					0,
+					0,
+					1,
+					0,
+					0,
+					0,
+					1
+				],
+				"Color": [
+					0.55,
+					0.56,
+					0.58
+				],
+				"Material": "SmoothPlastic",
+				"TopSurface": "Smooth",
+				"BottomSurface": "Smooth"
+			}
+		},
+		{
+			"name": "Boundary_West",
+			"className": "Part",
+			"properties": {
+				"Anchored": true,
+				"Size": [
+					2,
+					8,
+					116
+				],
+				"CFrame": [
+					-57,
+					4,
+					0,
+					1,
+					0,
+					0,
+					0,
+					1,
+					0,
+					0,
+					0,
+					1
+				],
+				"Color": [
+					0.55,
+					0.56,
+					0.58
+				],
+				"Material": "SmoothPlastic",
+				"TopSurface": "Smooth",
+				"BottomSurface": "Smooth"
+			}
+		},
+		{
+			"name": "Boundary_East",
+			"className": "Part",
+			"properties": {
+				"Anchored": true,
+				"Size": [
+					2,
+					8,
+					116
+				],
+				"CFrame": [
+					57,
+					4,
+					0,
+					1,
+					0,
+					0,
+					0,
+					1,
+					0,
+					0,
+					0,
+					1
+				],
+				"Color": [
+					0.55,
+					0.56,
+					0.58
+				],
+				"Material": "SmoothPlastic",
+				"TopSurface": "Smooth",
+				"BottomSurface": "Smooth"
+			}
+		},
+		{
+			"name": "TallWall",
+			"className": "Part",
+			"properties": {
+				"Anchored": true,
+				"Size": [
+					24,
+					14,
+					2
+				],
+				"CFrame": [
+					20,
+					7,
+					-6,
+					1,
+					0,
+					0,
+					0,
+					1,
+					0,
+					0,
+					0,
+					1
+				],
+				"Color": [
+					0.55,
+					0.56,
+					0.58
+				],
+				"Material": "SmoothPlastic",
+				"TopSurface": "Smooth",
+				"BottomSurface": "Smooth"
+			}
+		},
+		{
+			"name": "CornerWall_A",
+			"className": "Part",
+			"properties": {
+				"Anchored": true,
+				"Size": [
+					16,
+					8,
+					2
+				],
+				"CFrame": [
+					-38,
+					4,
+					13,
+					1,
+					0,
+					0,
+					0,
+					1,
+					0,
+					0,
+					0,
+					1
+				],
+				"Color": [
+					0.55,
+					0.56,
+					0.58
+				],
+				"Material": "SmoothPlastic",
+				"TopSurface": "Smooth",
+				"BottomSurface": "Smooth"
+			}
+		},
+		{
+			"name": "CornerWall_B",
+			"className": "Part",
+			"properties": {
+				"Anchored": true,
+				"Size": [
+					2,
+					8,
+					14
+				],
+				"CFrame": [
+					-45,
+					4,
+					21,
+					1,
+					0,
+					0,
+					0,
+					1,
+					0,
+					0,
+					0,
+					1
+				],
+				"Color": [
+					0.55,
+					0.56,
+					0.58
+				],
+				"Material": "SmoothPlastic",
+				"TopSurface": "Smooth",
+				"BottomSurface": "Smooth"
+			}
+		},
+		{
+			"name": "LowCover",
+			"className": "Part",
+			"properties": {
+				"Anchored": true,
+				"Size": [
+					8,
+					3.5,
+					2
+				],
+				"CFrame": [
+					0,
+					1.75,
+					4,
+					1,
+					0,
+					0,
+					0,
+					1,
+					0,
+					0,
+					0,
+					1
+				],
+				"Color": [
+					0.5,
+					0.46,
+					0.4
+				],
+				"Material": "SmoothPlastic",
+				"TopSurface": "Smooth",
+				"BottomSurface": "Smooth"
+			}
+		},
+		{
+			"name": "SafeSpawn",
+			"className": "SpawnLocation",
+			"properties": {
+				"Anchored": true,
+				"Size": [
+					8,
+					1,
+					8
+				],
+				"CFrame": [
+					0,
+					0.5,
+					44,
+					1,
+					0,
+					0,
+					0,
+					1,
+					0,
+					0,
+					0,
+					1
+				],
+				"Color": [
+					0.3,
+					0.6,
+					0.4
+				],
+				"Material": "SmoothPlastic",
+				"TopSurface": "Smooth",
+				"BottomSurface": "Smooth",
+				"Neutral": true,
+				"Duration": 0
+			}
+		},
+		{
+			"name": "Markers",
+			"className": "Folder",
+			"children": [
+				{
+					"name": "Human_Open_A",
+					"className": "Part",
+					"properties": {
+						"Anchored": true,
+						"Size": [
+							2,
+							1,
+							2
+						],
+						"CFrame": [
+							0,
+							3,
+							24,
+							1,
+							0,
+							0,
+							0,
+							1,
+							0,
+							0,
+							0,
+							1
+						],
+						"Color": [
+							0.2,
+							0.65,
+							0.85
+						],
+						"Material": "SmoothPlastic",
+						"TopSurface": "Smooth",
+						"BottomSurface": "Smooth",
+						"CanCollide": false,
+						"CanQuery": false,
+						"CanTouch": false,
+						"CastShadow": false,
+						"Transparency": 0.5
+					}
+				},
+				{
+					"name": "Human_Open_B",
+					"className": "Part",
+					"properties": {
+						"Anchored": true,
+						"Size": [
+							2,
+							1,
+							2
+						],
+						"CFrame": [
+							-48,
+							3,
+							-48,
+							1,
+							0,
+							0,
+							0,
+							1,
+							0,
+							0,
+							0,
+							1
+						],
+						"Color": [
+							0.2,
+							0.65,
+							0.85
+						],
+						"Material": "SmoothPlastic",
+						"TopSurface": "Smooth",
+						"BottomSurface": "Smooth",
+						"CanCollide": false,
+						"CanQuery": false,
+						"CanTouch": false,
+						"CastShadow": false,
+						"Transparency": 0.5
+					}
+				},
+				{
+					"name": "Human_Occluded",
+					"className": "Part",
+					"properties": {
+						"Anchored": true,
+						"Size": [
+							2,
+							1,
+							2
+						],
+						"CFrame": [
+							28,
+							3,
+							-20,
+							1,
+							0,
+							0,
+							0,
+							1,
+							0,
+							0,
+							0,
+							1
+						],
+						"Color": [
+							0.2,
+							0.65,
+							0.85
+						],
+						"Material": "SmoothPlastic",
+						"TopSurface": "Smooth",
+						"BottomSurface": "Smooth",
+						"CanCollide": false,
+						"CanQuery": false,
+						"CanTouch": false,
+						"CastShadow": false,
+						"Transparency": 0.5
+					}
+				},
+				{
+					"name": "Zombie_North",
+					"className": "Part",
+					"properties": {
+						"Anchored": true,
+						"Size": [
+							2,
+							1,
+							2
+						],
+						"CFrame": [
+							0,
+							3,
+							-50,
+							1,
+							0,
+							0,
+							0,
+							1,
+							0,
+							0,
+							0,
+							1
+						],
+						"Color": [
+							0.8,
+							0.3,
+							0.25
+						],
+						"Material": "SmoothPlastic",
+						"TopSurface": "Smooth",
+						"BottomSurface": "Smooth",
+						"CanCollide": false,
+						"CanQuery": false,
+						"CanTouch": false,
+						"CastShadow": false,
+						"Transparency": 0.5
+					}
+				},
+				{
+					"name": "Zombie_East",
+					"className": "Part",
+					"properties": {
+						"Anchored": true,
+						"Size": [
+							2,
+							1,
+							2
+						],
+						"CFrame": [
+							50,
+							3,
+							-30,
+							1,
+							0,
+							0,
+							0,
+							1,
+							0,
+							0,
+							0,
+							1
+						],
+						"Color": [
+							0.8,
+							0.3,
+							0.25
+						],
+						"Material": "SmoothPlastic",
+						"TopSurface": "Smooth",
+						"BottomSurface": "Smooth",
+						"CanCollide": false,
+						"CanQuery": false,
+						"CanTouch": false,
+						"CastShadow": false,
+						"Transparency": 0.5
+					}
+				}
+			]
+		}
+	]
+}

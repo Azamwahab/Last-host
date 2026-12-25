@@ -1,0 +1,30 @@
+{
+	"name": "LastHost",
+	"tree": {
+		"$className": "DataModel",
+		"ReplicatedStorage": {
+			"LastHostShared": { "$path": "src/shared" }
+		},
+		"ServerScriptService": {
+			"LastHostServer": { "$path": "src/server" }
+		},
+		"StarterPlayer": {
+			"StarterPlayerScripts": {
+				"LastHostClient": { "$path": "src/client" }
+			}
+		},
+		"Workspace": {
+			"$properties": { "StreamingEnabled": false },
+			"TestFixture": { "$path": "src/world/TestFixture.model.json" }
+		},
+		"Lighting": {
+			"$properties": {
+				"Ambient": [0.35, 0.35, 0.38],
+				"OutdoorAmbient": [0.5, 0.5, 0.53],
+				"Brightness": 2,
+				"ClockTime": 14,
+				"GlobalShadows": true
+			}
+		}
+	}
+}

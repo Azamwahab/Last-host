@@ -1,0 +1,2 @@
+std = "lasthost"
+exclude = ["tests/*"]
