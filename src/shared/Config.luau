@@ -4,7 +4,7 @@
 
 local Config = {
 	projectName = "LAST HOST",
-	candidateId = "P2-SURVIVAL-01",
+	candidateId = "P2-VISUAL-01",
 	-- Confirmed creator decision: standard R15 humans and regular infected.
 	requiredRig = "R15",
 	-- Isolated test fixture: no DataStores, products or live services.
@@ -29,6 +29,7 @@ local Config = {
 	-- One playable run of the fixed encounter.
 	run = {
 		restartInterval = 0.5, -- seconds between restart requests from one player
+		clientWait = 12, -- at most this long before the infected start, for a client still loading
 		startTimeout = 45, -- a run that has not loaded by then fails instead of hanging
 		contributionShare = 0.25, -- of max health a player must deal for credit, unless they land the kill
 	},
@@ -149,22 +150,34 @@ local Config = {
 		maxConcurrentPaths = 3,
 		maxPathsPerUpdate = 2,
 		separationRadius = 3.5,
-		maxHumans = 10, -- living bodies; draft budgets, not measured device limits
+		maxHumans = 10, -- living rigs; draft budgets, not measured device limits
 		maxZombies = 24,
+		-- Infected rigs beyond maxFull still act, but think, move and plan routes less often.
+		maxFull = 24,
+		tierInterval = 0.5,
+		tierMargin = 15, -- studs closer another infected must be to take a Full place
+		combatPriority = 60, -- studs of advantage for an infected that is fighting
+		reducedInterval = 1.2, -- between decisions
+		reducedMoveInterval = 0.3,
+		reducedPathInterval = 4,
+		reducedSightChecks = 1,
+		attackSlots = 8, -- infected attacking one target at the same moment
 		maxCorpses = 10,
 		corpseSeconds = 20,
 		noiseSeconds = 4,
 		maxNoises = 12,
 		unreachableSeconds = 6,
-		arenaRadius = 52, -- flee points stay inside the test arena
+		fleePointRange = 70, -- survivors flee to known open spots within this distance
 		playerWalkSpeed = 16, -- restored when a player takes a body
 		nav = {
 			arriveRadius = 3,
+			levelHeight = 5, -- a larger height difference means another floor or a stair
 			waypointRadius = 2.5,
 			replanInterval = 1,
 			replanDistance = 8,
 			clearInterval = 0.5,
 			stuckSeconds = 1.5,
+			waitSeconds = 6, -- for a route, before that counts as being stuck
 			stuckDistance = 1.5,
 			maxStuck = 3,
 			maxPathFailures = 3,
@@ -202,16 +215,52 @@ local Config = {
 		},
 	},
 
+	-- Infected exist as records first. The nearest ones get a rig, up to ai.maxZombies.
+	-- Provisional and unmeasured. Cleared infected are never replaced.
+	population = {
+		updateInterval = 0.5,
+		activateDistance = 130, -- from a player, or from recent gunfire
+		deactivateDistance = 150, -- beyond this a rig may become a record again
+		swapMargin = 40, -- studs closer a record must be to take the place of a rig
+		minActiveSeconds = 8,
+		maxActivationsPerUpdate = 3,
+		maxDeactivationsPerUpdate = 2,
+		retrySeconds = 5, -- after a rig could not be made, longer each time
+		stressLimit = 100, -- the most rigs a developer stress preset may ask for
+	},
+
 	-- Client-side NPC presentation limits, and the server's cap on NPC shot events.
 	npcPresentation = {
 		maxDistance = 150,
-		maxAnimated = 20,
+		maxAnimated = 24,
 		maxAttackOutlines = 8,
 		shotEventsPerSecond = 20,
 		walkerAnimationRate = 0.75,
 	},
 
-	-- The live test-arena encounter. Walkers start far from the player spawn.
+	-- Decoration only. No tier may change collision, sight, shots or anything the server does.
+	visualQuality = {
+		High = { details = true, shadows = true, lights = 48, animated = 24 },
+		Low = { details = false, shadows = false, lights = 16, animated = 14 },
+		slowFrame = 1 / 28, -- seconds; an average above this for slowSeconds means Low
+		slowSeconds = 6,
+	},
+
+	-- The main environment. Its map carries its own markers; these replace the values of the
+	-- same name in `ai`.
+	urban = {
+		name = "UrbanMap",
+		descriptorName = "Descriptor",
+		ai = {
+			maxZombies = 40,
+			maxFull = 24,
+			maxThinksPerUpdate = 8,
+			attackSlots = 5,
+		},
+		minSpawnDistance = 40, -- infected to the starting player
+	},
+
+	-- The regression encounter of the technical arena. Walkers start far from the player spawn.
 	encounter = {
 		humans = {
 			{ classId = "Soldier", position = { -6, 3, 16 } },
@@ -233,6 +282,7 @@ local Config = {
 
 	fixture = {
 		name = "TestFixture",
+		bounds = { minX = -52, maxX = 52, minZ = -52, maxZ = 52 }, -- survivors flee inside this
 		spawnName = "SafeSpawn",
 		markerFolderName = "Markers",
 		markerNames = {

@@ -21,7 +21,9 @@ local Layout = require("./Core/Layout")
 local Movement = require("./View/Movement")
 local NpcView = require("./View/NpcView")
 local PossessionClient = require("./Core/PossessionClient")
+local SceneDetail = require("./View/SceneDetail")
 local Targeting = require("./Core/Targeting")
+local VisualQuality = require("./Core/VisualQuality")
 
 local shared = ReplicatedStorage:WaitForChild("LastHostShared")
 local CombatProtocol = require(shared:WaitForChild("CombatProtocol"))
@@ -68,6 +70,12 @@ local npcView = NpcView.new(presentation.animations, Config.npcPresentation, {
 	controlled = Protocol.aiAttribute,
 	phase = Protocol.phaseAttribute,
 })
+-- A phone or tablet starts with less decoration; anything else drops to it if it struggles.
+local quality = VisualQuality.new(
+	Config.visualQuality,
+	if UserInputService.TouchEnabled and not UserInputService.MouseEnabled then "Low" else "High"
+)
+local sceneDetail = SceneDetail.new(Config.urban.name)
 local isTouch = false
 local hud: Hud.Hud
 local render: () -> ()
@@ -386,6 +394,7 @@ end)
 local elapsed = 0
 local iconHidden = false
 RunService.Heartbeat:Connect(function(delta)
+	quality:frame(delta)
 	syncCombat()
 	combat:update(aimPoint)
 	faceAim(controlledModel())
@@ -415,7 +424,9 @@ RunService.Heartbeat:Connect(function(delta)
 	)
 	updateCandidates()
 	-- NPC animation first: it releases the body this player just took.
-	npcView:update(hostsFolder(), player.Character, GuiService.ReducedMotionEnabled)
+	local tier = if quality.tier == "High" then Config.visualQuality.High else Config.visualQuality.Low
+	npcView:update(hostsFolder(), player.Character, GuiService.ReducedMotionEnabled, tier.animated)
+	sceneDetail:update(os.clock(), quality.tier, tier, hostsFolder())
 	local model = controlledModel()
 	movement:update(model)
 	if model and cameraController:isIdle() then

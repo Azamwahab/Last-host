@@ -18,7 +18,18 @@ type Body = HostRegistry.Body
 
 local RobloxAI = {}
 
-local AGENT = { AgentRadius = 2, AgentHeight = 5, AgentCanJump = true, WaypointSpacing = 4 }
+-- KeepOff marks the tops of vehicles and the like, where a route must not lead.
+local AGENT = {
+	AgentRadius = 2,
+	AgentHeight = 5,
+	AgentCanJump = true,
+	WaypointSpacing = 4,
+	Costs = { KeepOff = math.huge },
+}
+local LEVEL = 2.5 -- a goal higher or lower than this is never a straight walk
+local FLOOR_STEP = 6 -- studs between looks for a floor along a straight walk
+local MAX_FLOOR_CHECKS = 8
+local FLOOR_DEPTH = 6 -- below the root; anything deeper is a drop
 local FEET = Vector3.new(3, 3, 1) -- swept to test for a straight way through
 
 local function rig(body: Body): (Humanoid?, BasePart?)
@@ -104,6 +115,7 @@ function RobloxAI.newEngine(
 	end
 
 	engine.lineOfSight = bodies.hasLineOfSight
+	engine.reach = combat.hasReach
 
 	-- Whether a shot from here would reach the target first: not a wall, not a friend.
 	function engine.lineOfFire(source: Body, target: Body): boolean
@@ -127,6 +139,9 @@ function RobloxAI.newEngine(
 		if not root then
 			return false
 		end
+		if math.abs(goal.y - root.Position.Y) > LEVEL then
+			return false -- stairs, a ledge or another floor
+		end
 		local from = root.Position - Vector3.new(0, 0.5, 0)
 		local offset = Vector3.new(goal.x - from.X, 0, goal.z - from.Z)
 		if offset.Magnitude < 0.5 then
@@ -137,7 +152,18 @@ function RobloxAI.newEngine(
 		params.FilterDescendantsInstances = { hosts }
 		params.IgnoreWater = true
 		params.RespectCanCollide = true
-		return Workspace:Blockcast(CFrame.lookAt(from, from + offset), FEET, offset, params) == nil
+		if Workspace:Blockcast(CFrame.lookAt(from, from + offset), FEET, offset, params) then
+			return false
+		end
+		-- Nothing in the way is not enough on a roof or beside a stairwell.
+		local steps = math.clamp(math.ceil(offset.Magnitude / FLOOR_STEP), 1, MAX_FLOOR_CHECKS)
+		for index = 1, steps do
+			local over = from + offset * (index / steps)
+			if not Workspace:Raycast(over, Vector3.new(0, -FLOOR_DEPTH, 0), params) then
+				return false
+			end
+		end
+		return true
 	end
 
 	function engine.computePath(body: Body, goal: Vec.Vec, done: ({ Navigator.Waypoint }?) -> ())

@@ -15,6 +15,8 @@ export type Agent = {
 	home: Vec.Vec,
 	state: string,
 	dormant: boolean,
+	full: boolean, -- false: an infected simulated at the reduced rate
+	nextMoveAt: number,
 	nav: Navigator.Nav,
 	speed: number,
 	targetId: string?,
@@ -29,17 +31,25 @@ export type Agent = {
 	burstLeft: number,
 	nextShotAt: number,
 	-- Infected
+	nextReachAt: number, -- when to test again whether a blocked target can be hit
 	windupEndsAt: number?,
 	recoverUntil: number?,
 }
 
 export type Sighting = { body: Body, position: Vec.Vec, distance: number }
 
+-- Where bodies may go: the edges, and known open spots on any floor.
+export type Space = {
+	bounds: { minX: number, maxX: number, minZ: number, maxZ: number },
+	points: { Vec.Vec },
+}
+
 export type Noise = { bodyId: string, position: Vec.Vec, at: number }
 
 -- What behaviour modules may ask of the director.
 export type Context = {
 	settings: any,
+	space: Space,
 	weapons: { [string]: any },
 	now: number,
 	random: () -> number,
@@ -50,6 +60,9 @@ export type Context = {
 	perceive: (agent: Agent, faction: string, range: number) -> { Sighting },
 	lineOfSight: (source: Body, target: Body) -> boolean,
 	lineOfFire: (source: Body, target: Body) -> boolean,
+	reach: (source: Body, target: Body) -> boolean, -- nothing solid in between, glass included
+	-- Whether another infected may start hitting this target now.
+	mayAttack: (targetId: string) -> boolean,
 	clearPath: (body: Body, goal: Vec.Vec) -> boolean,
 	noiseFor: (agent: Agent, range: number) -> Noise?,
 	enter: (agent: Agent, state: string) -> (),

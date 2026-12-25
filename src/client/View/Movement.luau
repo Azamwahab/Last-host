@@ -137,6 +137,9 @@ function Movement.update(self: Movement, model: Model?, rateScale: number?, remo
 			previous:Stop(FADE)
 		end
 		track:Play(FADE)
+		if remote and track.Length > 0 then
+			track.TimePosition = math.random() * track.Length -- a crowd does not march in step
+		end
 		self._current = choice.clip
 	end
 	track:AdjustSpeed(choice.rate * (rateScale or 1))

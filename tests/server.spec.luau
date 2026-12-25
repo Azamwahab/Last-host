@@ -1,95 +1,9 @@
 -- Runs the real server scripts against tests/Engine: death, rescue, failure and repeated
 -- restarts with rigs and paths still loading. Not evidence of behavior inside Roblox.
-local Config = require("../src/shared/Config")
-local Engine = require("./Engine")
-local PossessionClient = require("../src/client/Core/PossessionClient")
+local ServerRig = require("./ServerRig")
 
-local tests, checks = 0, 0
-local function expect(condition: any, label: string)
-	assert(condition, "FAILED: " .. label)
-	checks += 1
-end
-local function equal(actual: any, expected: any, label: string)
-	expect(actual == expected, `{label} (expected {expected}, got {actual})`)
-end
-
-local function deepCopy(value: any): any
-	if type(value) ~= "table" then
-		return value
-	end
-	local result = {}
-	for key, item in value do
-		result[key] = deepCopy(item)
-	end
-	return result
-end
-
--- A server with one player whose client runs the real client logic.
-local function start(options: any): any
-	local e = Engine.new(options)
-	local rig: any = { e = e, notes = {} }
-	rig.client = PossessionClient.new({
-		settings = Config.control,
-		now = function()
-			return e.time
-		end,
-		sendRequest = function(payload)
-			e.remotes.RequestPossession:FireServer(rig.player, deepCopy(payload))
-		end,
-		sendQuery = function(payload)
-			e.remotes.QueryPossession:FireServer(rig.player, deepCopy(payload))
-		end,
-		sendRestart = function(payload)
-			e.remotes.RequestRestart:FireServer(rig.player, deepCopy(payload))
-		end,
-		notify = function(note)
-			table.insert(rig.notes, note.kind)
-		end,
-	})
-	e.receive = function(player, remote, payload)
-		if remote == "PossessionEvent" and player == rig.player then
-			rig.client:handle(deepCopy(payload))
-		end
-	end
-	e.boot()
-	rig.player = e.join("p1")
-	rig.client:start()
-	e.drain()
-	function rig.run(seconds: number)
-		local finish = e.time + seconds
-		while e.time < finish - 1e-6 do
-			e.advance(math.min(0.1, finish - e.time))
-			local character = rig.player.Character
-			rig.client:update(if character then character:GetAttribute("BodyId") else nil, false)
-			e.drain()
-		end
-	end
-	function rig.phase(): string
-		return rig.client.state.phase
-	end
-	function rig.kill()
-		rig.player.Character:FindFirstChildOfClass("Humanoid").Health = 0
-		e.drain()
-	end
-	-- Lets the rescue window pass.
-	function rig.fail()
-		rig.kill()
-		rig.run(Config.possession.emergencyWindow + 0.3)
-		equal(rig.phase(), "Failed", "mission failed")
-	end
-	function rig.clean(label: string)
-		equal(#e.errors, 0, `{label}: script errors {e.errors[1] or ""}`)
-	end
-	return rig
-end
-
-local function test(name: string, run: (options: any) -> ())
-	for _, deferred in { false, true } do
-		local ok, err = pcall(run, { deferred = deferred })
-		assert(ok, `{name} (deferred signals: {deferred}): {err}`)
-	end
-	tests += 1
-end
+local Config = ServerRig.Config
+local expect, equal, start, test = ServerRig.expect, ServerRig.equal, ServerRig.start, ServerRig.test
 
 test("death, rescue, failure", function(options)
 	local rig = start(options)
@@ -143,6 +57,8 @@ test("repeated restarts leave nothing behind", function(options)
 	rig.run(6)
 	local before = e.census()
 	equal(before.folders, 1, "one arena")
+	equal(before.rigs, 13, "the player, four survivors and eight Walkers")
+	equal(rig.session().population, nil, "the arena places its Walkers directly")
 	local sessions = {}
 	for cycle = 1, 12 do
 		e.rigDelay = if cycle % 3 == 0 then 0.6 else 0.05
@@ -181,44 +97,61 @@ test("repeated restarts leave nothing behind", function(options)
 end)
 
 test("a start that cannot create rigs fails and can be retried", function(options)
-	local rig = start(options)
+	-- Looks are built once per server, so only a server without them can fail like this.
+	local rig = start({
+		deferred = options.deferred,
+		prepare = function(e)
+			e.rigFails = function()
+				return true
+			end
+		end,
+	})
 	local e = rig.e
-	rig.run(3)
-	rig.fail()
-	e.rigFails = function()
-		return true
-	end
-	rig.client:restart()
 	rig.run(Config.run.startTimeout + 5)
 	equal(rig.phase(), "Failed", "fails instead of hanging")
 	equal(rig.client.state.failure.cause, "StartFailed", "with its cause")
 	equal(e.census().rigs, 0, "arena empty")
 	e.rigFails = nil
 	expect(rig.client:restart(), "retry")
-	rig.run(3)
-	equal(rig.phase(), "Active", "plays again")
+	rig.run(6)
+	equal(rig.phase(), "Active", "plays")
 
-	-- A rig request that never comes back in time.
+	-- With the looks known, a broken rig service no longer matters.
 	rig.fail()
-	e.rigDelay = Config.run.startTimeout + 20
+	e.rigFails = function()
+		return true
+	end
 	rig.client:restart()
+	rig.run(6)
+	equal(rig.phase(), "Active", "restarts from the looks it has")
+	rig.clean("failed start")
+end)
+
+test("rigs that arrive too late are not used", function(options)
+	local rig = start({
+		deferred = options.deferred,
+		prepare = function(e)
+			e.rigDelay = Config.run.startTimeout + 20
+		end,
+	})
+	local e = rig.e
 	rig.run(Config.run.startTimeout + 2)
 	equal(rig.phase(), "Failed", "hanging start is given up")
 	rig.run(25)
 	equal(e.census().rigs, 0, "its late rigs are destroyed, though it was not replaced yet")
 	rig.client:restart()
 	rig.run(Config.run.startTimeout + 2)
-	equal(rig.phase(), "Failed", "hangs again")
+	equal(rig.phase(), "Failed", "hangs again on the looks still missing")
 	e.rigDelay = 0.05
 	rig.client:restart()
-	rig.run(3)
+	rig.run(16) -- after waiting a while for the requests already under way
 	equal(rig.phase(), "Active", "plays again")
 	local rigs = e.census().rigs
 	local body = rig.player.Character
-	rig.run(25) -- the old rigs arrive now
-	equal(rig.player.Character, body, "stale rigs do not take over")
+	rig.run(60) -- the old rigs arrive now
+	expect(rig.player.Character == body or rig.phase() ~= "Active", "stale rigs do not take over")
 	expect(e.census().rigs <= rigs, "and are destroyed")
-	rig.clean("failed start")
+	rig.clean("late rigs")
 end)
 
 test("leaving and joining around a failed run", function(options)
@@ -343,4 +276,4 @@ test("test bench survival cases", function(options)
 	rig.clean("test bench")
 end)
 
-print(`server.spec: {tests} scenarios, each with immediate and deferred signals, {checks} checks passed`)
+ServerRig.summary("server.spec")

@@ -65,5 +65,26 @@ end, "empty markers rejected")
 rejects(function(c)
 	table.insert(c.fixture.markerNames, c.fixture.markerNames[1])
 end, "duplicate marker rejected")
+rejects(function(c)
+	c.population = nil
+end, "missing population rejected")
+rejects(function(c)
+	c.population.deactivateDistance = c.population.activateDistance
+end, "rigs that would flicker rejected")
+rejects(function(c)
+	c.ai.maxFull = c.ai.maxZombies + 1
+end, "more full minds than rigs rejected")
+rejects(function(c)
+	c.urban.ai.maxFull = c.urban.ai.maxZombies + 1
+end, "the same in the city")
+rejects(function(c)
+	c.urban.ai.unknownSetting = 5
+end, "unknown city override rejected")
+rejects(function(c)
+	c.urban.minSpawnDistance = 0
+end, "infected beside the player rejected")
+rejects(function(c)
+	c.visualQuality.Low = nil
+end, "missing visual tier rejected")
 
 print(`config.spec: {passed} checks passed`)

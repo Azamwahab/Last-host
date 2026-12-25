@@ -9,9 +9,11 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local AIHandoff = require("./Core/AIHandoff")
 local Director = require("./Core/AI/Director")
 local CombatService = require("./Core/CombatService")
+local Environment = require("./Environment")
 local HostFactory = require("./Engine/HostFactory")
 local HostRegistry = require("./Core/HostRegistry")
 local RobloxAI = require("./Engine/RobloxAI")
+local Population = require("./Core/Population")
 local PossessionService = require("./Core/PossessionService")
 local RobloxBodies = require("./Engine/RobloxBodies")
 local RobloxCombat = require("./Engine/RobloxCombat")
@@ -19,6 +21,7 @@ local RunStats = require("./Core/RunStats")
 local Vitals = require("./Core/Vitals")
 
 local shared = ReplicatedStorage:WaitForChild("LastHostShared")
+local Appearance = require(shared:WaitForChild("Appearance"))
 local CombatProtocol = require(shared:WaitForChild("CombatProtocol"))
 local Config = require(shared:WaitForChild("Config"))
 local PossessionProtocol = require(shared:WaitForChild("PossessionProtocol"))
@@ -30,6 +33,8 @@ export type HostOptions = {
 	equipment: { string }?,
 	unavailableReason: string?,
 	starting: boolean?, -- a joining player's body is never refused by the AI budget
+	facing: number?, -- degrees
+	appearanceId: string?, -- otherwise the class's looks are used in turn
 }
 
 local RECONCILE_INTERVAL = 1
@@ -46,6 +51,9 @@ type Fields = {
 	combat: CombatService.CombatService,
 	ai: Director.Director,
 	stats: RunStats.RunStats,
+	population: Population.Population?,
+	-- AI settings of this session alone; test tools may raise its limits.
+	settings: any,
 	-- Optional observer for test tools.
 	onDamage: ((report: CombatService.DamageReport) -> ())?,
 	_vitals: Vitals.Vitals,
@@ -55,7 +63,8 @@ type Fields = {
 	_playerOf: { [string]: Player },
 	_consciousnessOf: { [Player]: string },
 	_connections: { RBXScriptConnection },
-	_position: Vector3, -- where players start
+	_environment: Environment.Environment,
+	_looks: { [string]: number }, -- how many bodies of each class were made
 	_aborted: boolean,
 	_closed: boolean,
 }
@@ -87,7 +96,8 @@ local function joinHostGroup(model: Model)
 end
 
 -- Must not yield: the lifecycle swaps sessions in one step.
-function GameSession.new(id: string, position: Vector3): GameSession
+function GameSession.new(id: string, environment: Environment.Environment): GameSession
+	local settings = table.clone(environment.ai)
 	local remotes = ReplicatedStorage:WaitForChild(PossessionProtocol.folderName)
 	local requestRemote = remotes:WaitForChild(PossessionProtocol.requestName) :: RemoteEvent
 	local eventRemote = remotes:WaitForChild(PossessionProtocol.eventName) :: RemoteEvent
@@ -222,11 +232,12 @@ function GameSession.new(id: string, position: Vector3): GameSession
 		registry = registry,
 		handoff = handoff,
 		combat = combat,
-		engine = RobloxAI.newEngine(hosts, combatEngine, bodyEngine, Config.ai.playerWalkSpeed, {
+		engine = RobloxAI.newEngine(hosts, combatEngine, bodyEngine, settings.playerWalkSpeed, {
 			controlled = PossessionProtocol.aiAttribute,
 			phase = PossessionProtocol.phaseAttribute,
 		}),
-		settings = Config.ai,
+		settings = settings,
+		space = environment.space,
 		weapons = Config.weapons,
 		classOf = function(classId)
 			return Config.hostClasses[classId]
@@ -272,6 +283,8 @@ function GameSession.new(id: string, position: Vector3): GameSession
 			combat = combat,
 			ai = director,
 			stats = stats,
+			population = nil,
+			settings = settings,
 			onDamage = nil,
 			_vitals = vitals,
 			onEvent = nil,
@@ -279,7 +292,8 @@ function GameSession.new(id: string, position: Vector3): GameSession
 			_playerOf = playerOf,
 			_consciousnessOf = {},
 			_connections = {},
-			_position = position,
+			_environment = environment,
+			_looks = {},
 			_aborted = false,
 			_closed = false,
 		} :: Fields,
@@ -330,8 +344,14 @@ function GameSession.new(id: string, position: Vector3): GameSession
 		possession:update()
 		combat:update()
 	end)
-	every(Config.ai.updateInterval, function()
+	every(settings.updateInterval, function()
 		director:update()
+	end)
+	every(Config.population.updateInterval, function()
+		-- While the AI waits for the player, the population does not change either.
+		if self.population and director:isEnabled() then
+			self.population:update()
+		end
 	end)
 	every(RECONCILE_INTERVAL, function()
 		possession:reconcile()
@@ -342,6 +362,125 @@ end
 -- Closed, or given up on. Nothing may be added to it any more.
 function GameSession.isOver(self: GameSession): boolean
 	return self._closed or self._aborted
+end
+
+local function playerPositions(self: GameSession): { Vector3 }
+	local positions: { Vector3 } = {}
+	for _, player in self._playerOf do
+		local character = player.Character
+		local head = character and character:FindFirstChild("Head")
+		if head and head:IsA("BasePart") then
+			table.insert(positions, head.Position)
+		end
+	end
+	return positions
+end
+
+-- Whether any player could see something of an infected's size at this place.
+local function isVisible(self: GameSession, point: Vector3): boolean
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { self._hosts }
+	params.IgnoreWater = true
+	for _, eye in playerPositions(self) do
+		for _, height in { 1.5, -2 } do
+			local target = point + Vector3.new(0, height, 0)
+			if not workspace:Raycast(eye, target - eye, params) then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+local function toVector3(value: { x: number, y: number, z: number }): Vector3
+	return Vector3.new(value.x, value.y, value.z)
+end
+
+--[[
+	Places infected as records that receive rigs near the players. Replaces an earlier
+	population of this session, whose rigs the caller must have cleared.
+]]
+function GameSession.startPopulation(
+	self: GameSession,
+	starts: { Environment.Start },
+	settings: Population.Settings? -- test tools only
+): Population.Population
+	if self.population then
+		self.population:close()
+	end
+	local spawns: { Population.Spawn } = {}
+	for index, start in starts do
+		local look = Appearance.pick(start.classId, index)
+		local at = start.position
+		table.insert(spawns, {
+			position = { x = at.X, y = at.Y, z = at.Z },
+			facing = start.facing,
+			appearanceId = start.appearanceId or (if look then look.id else ""),
+			group = start.group,
+		})
+	end
+	local population: Population.Population
+	population = Population.new({
+		sessionId = self.id,
+		settings = settings or Config.population,
+		maxRigs = function()
+			return self.settings.maxZombies
+		end,
+		now = os.clock,
+		focus = function()
+			local focus = self.ai:alerts()
+			local players = playerPositions(self)
+			for _, position in if #players > 0 then players else { self._environment.spawn } do
+				table.insert(focus, { x = position.X, y = position.Y, z = position.Z })
+			end
+			return focus
+		end,
+		isVisible = function(point)
+			return isVisible(self, toVector3(point))
+		end,
+		isBusy = function(bodyId)
+			return self.ai:isEngaged(bodyId)
+		end,
+		read = function(bodyId)
+			local body = self.registry:get(bodyId)
+			local root = body and (body.handle :: Model):FindFirstChild("HumanoidRootPart")
+			if not body or not root or not root:IsA("BasePart") then
+				return nil
+			end
+			local at, look = root.Position, root.CFrame.LookVector
+			return {
+				position = { x = at.X, y = at.Y, z = at.Z },
+				facing = math.deg(math.atan2(-look.X, -look.Z)),
+				health = body.state.health,
+			}
+		end,
+		create = function(record)
+			task.spawn(function()
+				local body = self:spawnHost("Walker", toVector3(record.position), {
+					health = record.health,
+					facing = record.facing,
+					appearanceId = record.appearanceId,
+				})
+				local wanted = population:created(record, if body then body.id else nil)
+				if body and wanted then
+					self.stats:giveCredit(body.id, record.credit)
+				elseif body then
+					self:removeBody(body.id)
+				end
+			end)
+		end,
+		release = function(record)
+			local bodyId = record.bodyId
+			if bodyId then
+				record.credit = self.stats:takeCredit(bodyId)
+				self:removeBody(bodyId)
+			end
+		end,
+		log = log,
+	}, spawns)
+	self.population = population
+	return population
 end
 
 -- Yields while the rig is created. Returns nil on failure.
@@ -363,7 +502,25 @@ function GameSession.spawnHost(
 		return nil
 	end
 
-	local model = HostFactory.create(classId, health, class.maxHealth, position, self._hosts)
+	local number = (self._looks[classId] or 0) + 1
+	self._looks[classId] = number
+	local look = if settings.appearanceId
+		then Appearance.get(settings.appearanceId)
+		else Appearance.pick(classId, number)
+	if not look or look.classId ~= classId then
+		log(`{classId} not created: no look {settings.appearanceId or "for this class"}`)
+		return nil
+	end
+
+	local model = HostFactory.create({
+		classId = classId,
+		look = look,
+		health = health,
+		maxHealth = class.maxHealth,
+		position = position,
+		facing = settings.facing or 0,
+		parent = self._hosts,
+	})
 	if not model then
 		return nil
 	end
@@ -439,7 +596,12 @@ function GameSession.addPlayer(self: GameSession, player: Player): boolean
 	self._playerOf[id] = player
 	self.possession:snapshot(id) -- moves a client over from the previous session
 
-	local body = self:spawnHost(Config.startingClass, self._position, { starting = true })
+	local look = Appearance.pick(Config.startingClass, 1)
+	local body = self:spawnHost(Config.startingClass, self._environment.spawn, {
+		starting = true,
+		facing = self._environment.spawnFacing,
+		appearanceId = if look then look.id else nil,
+	})
 	if self._consciousnessOf[player] ~= id or player.Parent ~= Players then
 		if body then
 			self:removeBody(body.id) -- left while the rig was loading
@@ -491,8 +653,12 @@ function GameSession.removeBody(self: GameSession, bodyId: string)
 	end
 end
 
--- Removes every body no player is using. For encounter restarts.
+-- Removes every body no player is using, and the population records. For test tools.
 function GameSession.clearNpcs(self: GameSession)
+	if self.population then
+		self.population:close()
+		self.population = nil
+	end
 	for _, body in self.registry:all() do
 		local used = false
 		for _, player in self._playerOf do
@@ -511,6 +677,9 @@ function GameSession.abort(self: GameSession, cause: string)
 		return
 	end
 	self._aborted = true
+	if self.population then
+		self.population:close()
+	end
 	for id in table.clone(self._playerOf) do
 		self.possession:fail(id, cause)
 	end
@@ -524,6 +693,9 @@ function GameSession.close(self: GameSession)
 		return
 	end
 	self._closed = true
+	if self.population then
+		self.population:close()
+	end
 	for _, connection in self._connections do
 		connection:Disconnect()
 	end

@@ -7,13 +7,15 @@
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
 local roblox = require("@lune/roblox")
+local serde = require("@lune/serde")
 
 local Vector3, CFrame = roblox.Vector3, roblox.CFrame
 
 local Engine = {}
 
 -- With deferred signals, handlers run after the code that fired them, as in new places.
-function Engine.new(options: { deferred: boolean, devTest: boolean? }): any
+-- With urban, the place holds the authored city map's descriptor and larger solids.
+function Engine.new(options: { deferred: boolean, devTest: boolean?, urban: boolean? }): any
 	local engine: any = {
 		time = 1000,
 		rigDelay = 0.05,
@@ -159,6 +161,7 @@ function Engine.new(options: { deferred: boolean, devTest: boolean? }): any
 		}
 		if className == "Part" then
 			raw[object].props.CFrame = CFrame.new(0, 0, 0)
+			raw[object].props.Size = Vector3.new(1, 1, 1)
 			raw[object].props.Anchored = false
 		end
 		return object
@@ -211,6 +214,38 @@ function Engine.new(options: { deferred: boolean, devTest: boolean? }): any
 			node = raw[node].props.Parent
 		end
 		return false
+	end
+	function methods:Clone()
+		local copies: { [any]: any } = {}
+		local function copy(source: any): any
+			local data = raw[source]
+			local object = create(data.props.ClassName)
+			copies[source] = object
+			for name, value in data.props do
+				if name ~= "Parent" then
+					raw[object].props[name] = value
+				end
+			end
+			raw[object].attributes = table.clone(data.attributes)
+			for _, child in data.children do
+				local inner = copy(child)
+				raw[inner].props.Parent = object
+				table.insert(raw[object].children, inner)
+			end
+			return object
+		end
+		local result = copy(self)
+		for _, object in copies do
+			for name, value in raw[object].props do
+				if name ~= "Parent" and copies[value] then
+					raw[object].props[name] = copies[value]
+				end
+			end
+		end
+		return result
+	end
+	function methods:GetAttributes()
+		return table.clone(raw[self].attributes)
 	end
 	function methods:SetAttribute(name, value)
 		raw[self].attributes[name] = value
@@ -286,9 +321,11 @@ function Engine.new(options: { deferred: boolean, devTest: boolean? }): any
 	function methods:PivotTo(cframe)
 		local root = self:FindFirstChild("HumanoidRootPart")
 		local shift = cframe.Position - root.CFrame.Position
-		for _, part in self:GetDescendants() do
-			if part:IsA("BasePart") then
-				part.CFrame = CFrame.new(part.CFrame.Position + shift)
+		-- Limbs only: outfit and weapon parts are welded to them and never read back.
+		for _, part in raw[self].children do
+			local props = raw[part].props
+			if props.ClassName == "Part" then
+				props.CFrame += shift
 			end
 		end
 	end
@@ -363,29 +400,43 @@ function Engine.new(options: { deferred: boolean, devTest: boolean? }): any
 	local walls: { any } = {}
 	engine.walls = walls
 
-	local function raycast(from: any, delta: any): any
+	local scenery = create("Part") -- stands for whatever a ray meets
+	-- A wall is { x1, y1, z1, x2, y2, z2, collides, query }: plain numbers, because rays
+	-- are what these tests spend their time on.
+	local function raycast(origin: any, delta: any, params: any): any
+		local from, step = { origin.X, origin.Y, origin.Z }, { delta.X, delta.Y, delta.Z }
+		local column = if params and params.RespectCanCollide then 7 else 8
 		for _, wall in walls do
-			local enter, exit, hit = 0, 1, true
-			for _, axis in { "X", "Y", "Z" } do
-				local low, high = wall.low[axis], wall.high[axis]
-				if delta[axis] == 0 then
-					hit = hit and from[axis] >= low and from[axis] <= high
+			local enter, exit = 0, 1
+			for axis = 1, 3 do
+				local low, high, at, by = wall[axis], wall[axis + 3], from[axis], step[axis]
+				if by == 0 then
+					if at < low or at > high then
+						exit = -1
+					end
 				else
-					local a, b = (low - from[axis]) / delta[axis], (high - from[axis]) / delta[axis]
+					local a, b = (low - at) / by, (high - at) / by
 					enter, exit = math.max(enter, math.min(a, b)), math.min(exit, math.max(a, b))
 				end
+				if enter > exit then
+					break
+				end
 			end
-			if hit and enter <= exit then
-				return { Instance = wall, Position = from + delta * enter, Distance = delta.Magnitude * enter }
+			if enter <= exit and wall[column] then
+				return {
+					Instance = scenery,
+					Position = origin + delta * enter,
+					Distance = delta.Magnitude * enter,
+				}
 			end
 		end
 		return nil
 	end
-	rawset(workspace, "Raycast", function(_, from, delta)
-		return raycast(from, delta)
+	rawset(workspace, "Raycast", function(_, from, delta, params)
+		return raycast(from, delta, params)
 	end)
-	rawset(workspace, "Blockcast", function(_, at, _, delta)
-		return raycast(at.Position, delta)
+	rawset(workspace, "Blockcast", function(_, at, _, delta, params)
+		return raycast(at.Position, delta, params)
 	end)
 
 	local players = service("Players")
@@ -590,15 +641,77 @@ function Engine.new(options: { deferred: boolean, devTest: boolean? }): any
 		compile(path, module)
 	end
 
-	-- Fixture: open ground, with a wall that hides one marker from the spawn.
-	local fixture = folder("TestFixture", workspace)
-	local function part(name: string, position: any, parent: any)
+	local function part(name: string, position: any, parent: any): any
 		local object = create("Part")
 		object.Name = name
 		object.Anchored = true
 		object.CFrame = CFrame.new(position)
 		object.Parent = parent
+		return object
 	end
+	local function urban()
+		local source = serde.decode("json", fs.readFile("src/world/UrbanMap.model.json"))
+		local map = folder("UrbanMap", workspace)
+		for name, value in source.attributes do
+			map:SetAttribute(name, value)
+		end
+		local function descriptor(node: any, parent: any)
+			local at = node.properties and node.properties.CFrame
+			local object = if at
+				then part(node.name, Vector3.new(at[1], at[2], at[3]), parent)
+				else folder(node.name, parent)
+			for name, value in node.attributes or {} do
+				object:SetAttribute(name, value)
+			end
+			for _, child in node.children or {} do
+				descriptor(child, object)
+			end
+		end
+		local function solids(node: any)
+			local props = node.properties or {}
+			local at, size = props.CFrame, props.Size
+			-- Upright boxes turned by quarters only. Small things hide nobody.
+			if at and size and math.abs(at[8]) > 0.999 and size[1] * size[2] * size[3] > 40 then
+				local turned = math.abs(at[4]) < 0.001
+				if turned or math.abs(at[4]) > 0.999 then
+					local x, z = if turned then size[3] else size[1], if turned then size[1] else size[3]
+					local collides, query = props.CanCollide ~= false, props.CanQuery ~= false
+					if collides or query then
+						local y = size[2]
+						table.insert(
+							walls,
+							{
+								at[1] - x / 2,
+								at[2] - y / 2,
+								at[3] - z / 2,
+								at[1] + x / 2,
+								at[2] + y / 2,
+								at[3] + z / 2,
+								collides,
+								query,
+							} :: any
+						)
+					end
+				end
+			end
+			for _, child in node.children or {} do
+				solids(child)
+			end
+		end
+		for _, node in source.children do
+			if node.name == "Descriptor" then
+				descriptor(node, map)
+			else
+				solids(node)
+			end
+		end
+	end
+	if options.urban then
+		urban()
+	end
+
+	-- Fixture: open ground, with a wall that hides one marker from the spawn.
+	local fixture = folder("TestFixture", if options.urban then nil else workspace)
 	part("SafeSpawn", Vector3.new(0, 0.5, 40), fixture)
 	local markers = folder("Markers", fixture)
 	for name, position in
@@ -615,7 +728,18 @@ function Engine.new(options: { deferred: boolean, devTest: boolean? }): any
 	do
 		part(name, position, markers)
 	end
-	table.insert(walls, { low = Vector3.new(-34, 0, 20), high = Vector3.new(-14, 12, 22) })
+	if not options.urban then
+		table.insert(walls, { -34, 0, 20, -14, 12, 22, true, true } :: any)
+		table.insert(walls, { -200, -1, -200, 200, 0, 200, true, true } :: any)
+	end
+
+	-- A server module, loaded as the game would. Use before boot to observe it.
+	function engine.load(path: string): any
+		if loaded[path] == nil then
+			loaded[path] = run(path)
+		end
+		return loaded[path]
+	end
 
 	function engine.boot()
 		task.spawn(run, "src/server/Bootstrap.server.luau")
@@ -646,10 +770,11 @@ function Engine.new(options: { deferred: boolean, devTest: boolean? }): any
 				local root = model:FindFirstChild("HumanoidRootPart")
 				local goal = humanoid and raw[humanoid].goal
 				if goal and root and humanoid.Health > 0 then
-					local flat = Vector3.new(goal.X - root.Position.X, 0, goal.Z - root.Position.Z)
-					local step = math.min((humanoid.WalkSpeed or 16) * seconds, flat.Magnitude)
+					local way = goal - root.Position
+					local length = way.Magnitude
+					local step = math.min((humanoid.WalkSpeed or 16) * seconds, length)
 					if step > 0.01 then
-						model:PivotTo(CFrame.new(root.Position + flat.Unit * step))
+						model:PivotTo(CFrame.new(root.Position + way * (step / length)))
 					end
 				end
 			end

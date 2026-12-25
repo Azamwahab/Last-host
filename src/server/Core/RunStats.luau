@@ -93,6 +93,20 @@ function RunStats.forgetBody(self: RunStats, bodyId: string)
 	self._dealt[bodyId] = nil
 end
 
+-- For an infected whose rig is taken away and made again: what players dealt to it moves
+-- with it, and is given back under the new body.
+function RunStats.takeCredit(self: RunStats, bodyId: string): any
+	local dealt = self._dealt[bodyId]
+	self._dealt[bodyId] = nil
+	return dealt
+end
+
+function RunStats.giveCredit(self: RunStats, bodyId: string, credit: any)
+	if credit then
+		self._dealt[bodyId] = credit
+	end
+end
+
 function RunStats.forget(self: RunStats, consciousnessId: string)
 	self._records[consciousnessId] = nil
 	for _, dealt in self._dealt do

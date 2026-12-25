@@ -50,6 +50,9 @@ local COMMAND_KEYS = {
 	[Enum.KeyCode.Equals] = "DuplicateDeaths",
 	[Enum.KeyCode.LeftBracket] = "FailNextAttach",
 	[Enum.KeyCode.Semicolon] = "RestartCycles",
+	[Enum.KeyCode.Period] = "StressPreset",
+	[Enum.KeyCode.Comma] = "StressMode",
+	[Enum.KeyCode.Quote] = "StressStart",
 }
 local BURST_SIZE = 10
 

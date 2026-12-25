@@ -1,11 +1,13 @@
--- Structural checks on the built place file. This is not engine or gameplay proof.
+-- Structural checks on the built place files. This is not engine or gameplay proof.
 local fs = require("@lune/fs")
 local process = require("@lune/process")
 local roblox = require("@lune/roblox")
+local serde = require("@lune/serde")
 local Config = require("../src/shared/Config")
 
 local path = process.args[1] or "build/LastHost.rbxlx"
 local testPath = process.args[2] or "build/LastHost-Test.rbxlx"
+local urbanTestPath = process.args[3] or "build/LastHost-UrbanTest.rbxlx"
 local game = roblox.deserializePlace(fs.readFile(path))
 
 local passed = 0
@@ -52,16 +54,77 @@ expect(
 	#find(testPlace:GetService("ReplicatedStorage"), "LastHostRemotes"):GetChildren() == 6,
 	"test build adds no remotes"
 )
+local urbanTestPlace = roblox.deserializePlace(fs.readFile(urbanTestPath))
+expect(countDevTest(urbanTestPlace) == 3, "urban test build has the test tools")
+
+-- Each place holds one environment
+local function has(place: any, name: string): boolean
+	return place:GetService("Workspace"):FindFirstChild(name) ~= nil
+end
+expect(has(game, Config.urban.name) and not has(game, Config.fixture.name), "main build is the city")
+expect(
+	has(testPlace, Config.fixture.name) and not has(testPlace, Config.urban.name),
+	"test build is the arena"
+)
+expect(has(urbanTestPlace, Config.urban.name) and not has(urbanTestPlace, Config.fixture.name), "city bench")
+
+-- The city, as generated
+local city = find(game:GetService("Workspace"), Config.urban.name)
+local authored = serde.decode("json", fs.readFile("src/world/UrbanMap.model.json"))
+local function countNodes(node: any): number
+	local total = 1
+	for _, item in node.children or {} do
+		total += countNodes(item)
+	end
+	return total
+end
+local cityParts = 0
+for _, item in city:GetDescendants() do
+	if item:IsA("BasePart") then
+		cityParts += 1
+		assert(item.Anchored and not item.CanTouch, `FAILED: {item:GetFullName()} is static`)
+	end
+	assert(not item:IsA("LuaSourceContainer"), `FAILED: {item:GetFullName()} is code`)
+end
+expect(#city:GetDescendants() + 1 == countNodes(authored), "every instance of the map is in the place")
+expect(cityParts > 1000, "with its parts")
+for name, value in authored.attributes do
+	expect(city:GetAttribute(name) == value, `map attribute {name}`)
+end
+for _, name in { "Survivors", "Infected", "Zones", "Entrances", "Floors", "NavPoints" } do
+	expect(#find(city, Config.urban.descriptorName, name):GetChildren() > 0, `descriptor {name}`)
+end
+for _, item in find(city, Config.urban.descriptorName):GetDescendants() do
+	if item:IsA("BasePart") then
+		assert(
+			not item.CanCollide and not item.CanQuery and item.Transparency == 1,
+			`FAILED: {item.Name} is only a marker`
+		)
+	end
+end
+local cityLight, arenaLight = game:GetService("Lighting"), testPlace:GetService("Lighting")
+expect(cityLight.LightingStyle.Name == "Realistic", "lighting style")
+expect(cityLight.ClockTime > 18 and arenaLight.ClockTime == 14, "night in the city, day in the arena")
+expect(find(cityLight, "Atmosphere").Density <= 0.35, "restrained atmosphere")
 
 -- Source mapping
 local shared = find(game:GetService("ReplicatedStorage"), "LastHostShared")
-for _, name in { "Config", "ConfigValidator", "PossessionProtocol", "CombatProtocol" } do
+for _, name in
+	{ "Appearance", "CombatProtocol", "Config", "ConfigValidator", "PossessionProtocol", "WeaponModels" }
+do
 	local module = find(shared, name)
 	expect(module.ClassName == "ModuleScript", name .. " is a ModuleScript")
 	expect(module.Source == fs.readFile(`src/shared/{name}.luau`), name .. " matches source")
 end
 local server = find(game:GetService("ServerScriptService"), "LastHostServer", "Bootstrap")
 expect(server.ClassName == "Script", "server bootstrap is a Script")
+local serverRoot = find(game:GetService("ServerScriptService"), "LastHostServer")
+for _, path in
+	{ "Environment", "Encounter", "GameSession", "Core/Population", "Core/AI/Tiers", "Engine/HostFactory" }
+do
+	local module = find(serverRoot, table.unpack(path:split("/")))
+	expect(module.Source == fs.readFile(`src/server/{path}.luau`), path .. " matches source")
+end
 local client = find(game:GetService("StarterPlayer"), "StarterPlayerScripts", "LastHostClient", "Bootstrap")
 expect(client.ClassName == "LocalScript", "client bootstrap is a LocalScript")
 local clientRoot = find(game:GetService("StarterPlayer"), "StarterPlayerScripts", "LastHostClient")
@@ -79,6 +142,8 @@ for _, path in
 		"Core/NpcPresentation",
 		"View/NpcView",
 		"Core/AssetBudget",
+		"Core/VisualQuality",
+		"View/SceneDetail",
 		"View/CombatEffects",
 		"View/CameraController",
 		"View/Highlights",
@@ -91,8 +156,8 @@ do
 	expect(module.Source == fs.readFile(`src/client/{path}.luau`), path .. " matches source")
 end
 
--- Fixture
-local workspace = game:GetService("Workspace")
+-- Technical arena
+local workspace = testPlace:GetService("Workspace")
 local fixture = find(workspace, Config.fixture.name)
 local spawn = find(fixture, Config.fixture.spawnName)
 local markers = find(fixture, Config.fixture.markerFolderName)

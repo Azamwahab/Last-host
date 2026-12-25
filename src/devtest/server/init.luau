@@ -3,7 +3,11 @@
 	Studio-only test bench with two modes. Fixtures (the start): one host per possession
 	case and stationary infected targets, with AI frozen. Encounter: the live fight the
 	main build runs. Shooting uses the ordinary request path. The one extra remote is
-	created here at run time, so it cannot exist in the main build.
+	created here at run time, so it cannot exist in the main build. On the urban map there
+	are no fixtures, so it starts with the encounter.
+
+	Stress presets replace everyone but the player with a chosen number of infected. They
+	are the only place where the population limits are raised.
 
 	A restart replaces the session, so commands always look up the current one. The mode
 	survives a restart. Survival cases kill the player's host the way damage would.
@@ -12,6 +16,9 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
+
+local shared = ReplicatedStorage:WaitForChild("LastHostShared")
+local Config = require(shared:WaitForChild("Config"))
 
 local DevTest = {}
 
@@ -177,10 +184,90 @@ local function toggleBarricade()
 end
 
 local mode = "Fixtures"
+local environment: any -- set before anything runs
+
+local function encounterModule(): any
+	return (require :: any)(ServerScriptService.LastHostServer.Encounter)
+end
 
 local function startEncounter(session: any): boolean
+	for key, value in environment.ai do
+		session.settings[key] = value -- after a stress preset
+	end
 	session.ai:setEnabled(true)
-	return (require :: any)(ServerScriptService.LastHostServer.Encounter).start(session)
+	return encounterModule().start(session, environment)
+end
+
+-- Stress presets --------------------------------------------------------------------------
+
+local PRESETS = { 8, 24, 40, 60, 80, 100 }
+local STRESS_MODES = {
+	{ name = "Budgeted", text = "records under the normal limits" },
+	{ name = "Rigs", text = "a rig for every record, normal thinking limits" },
+	{ name = "Active", text = "a rig and full-rate AI for every record" },
+}
+local FAR = 10000
+local stressPreset, stressMode = 1, 1
+
+local function describeStress()
+	local chosen = STRESS_MODES[stressMode]
+	print(`[DevTest] stress preset: {PRESETS[stressPreset]} infected, {chosen.name}: {chosen.text}`)
+end
+
+-- The map's own places first, then more around them.
+local function stressStarts(count: number): { any }
+	local starts: { any } = {}
+	local bounds = environment.space.bounds
+	for index = 1, count do
+		local base = environment.infected[(index - 1) % #environment.infected + 1]
+		local round = (index - 1) // #environment.infected
+		local angle, away = round * 2.4, 1.5 * math.sqrt(round)
+		local start = table.clone(base)
+		start.position = Vector3.new(
+			math.clamp(base.position.X + math.cos(angle) * away, bounds.minX, bounds.maxX),
+			base.position.Y,
+			math.clamp(base.position.Z + math.sin(angle) * away, bounds.minZ, bounds.maxZ)
+		)
+		table.insert(starts, start)
+	end
+	return starts
+end
+
+local function printPopulation(session: any)
+	local ai = session.ai:stats()
+	local line = `full={ai.full} reduced={ai.reduced} paths={ai.paths} corpses={ai.corpses}`
+	if session.population then
+		local count = session.population:counts()
+		line = `records={count.total} rigs={count.active} waiting={count.dormant} dead={count.dead} {line}`
+	end
+	print(`[DevTest] population: {line}`)
+end
+
+local function startStress(session: any)
+	local count = math.min(PRESETS[stressPreset], Config.population.stressLimit)
+	local name = STRESS_MODES[stressMode].name
+	for key, value in environment.ai do
+		session.settings[key] = value
+	end
+	local settings: any = table.clone(Config.population)
+	if name ~= "Budgeted" then
+		warn(`[DevTest] population limits raised to {count} rigs for this session`)
+		session.settings.maxZombies = count
+		settings.activateDistance, settings.deactivateDistance = FAR, FAR
+	end
+	if name == "Active" then
+		local perUpdate = count * session.settings.updateInterval / session.settings.thinkInterval
+		session.settings.maxFull = count
+		session.settings.maxThinksPerUpdate = math.ceil(perUpdate)
+		session.settings.dormantDistance = FAR
+	end
+	session.ai:setEnabled(false)
+	session:clearNpcs()
+	local ready = encounterModule().fill(session, session:startPopulation(stressStarts(count), settings))
+	session.ai:setEnabled(true)
+	describeStress()
+	print(`[DevTest] stress {if ready then "running" else "has no rigs"}`)
+	printPopulation(session)
 end
 
 local function kill(body: any)
@@ -299,6 +386,19 @@ local COMMANDS: { [string]: (session: any, markers: Instance, lifecycle: any, pl
 			restartCycles(lifecycle, player)
 		end)
 	end,
+	StressPreset = function()
+		stressPreset = stressPreset % #PRESETS + 1
+		describeStress()
+	end,
+	StressMode = function()
+		stressMode = stressMode % #STRESS_MODES + 1
+		describeStress()
+	end,
+	StressStart = function(session)
+		rebuild(function()
+			startStress(session)
+		end)
+	end,
 	Encounter = function(session)
 		rebuild(function()
 			mode = "Encounter"
@@ -351,16 +451,14 @@ local COMMANDS: { [string]: (session: any, markers: Instance, lifecycle: any, pl
 		end
 	end,
 	AIStatus = function(session)
-		local stats = session.ai:stats()
-		print(
-			`[DevTest] agents={stats.agents} paths={stats.paths} noises={stats.noises} corpses={stats.corpses}`
-		)
+		printPopulation(session)
 		for _, body in session.registry:all() do
 			local agent = session.ai:agent(body.id)
 			if agent then
 				local target = if agent.targetId then short(agent.targetId) else "-"
 				print(
-					`  {short(body.id)} {body.classId} {agent.state} target={target} hp={body.state.health}`
+					`  {short(body.id)} {body.classId} {agent.state} {if agent.full then "full" else "reduced"}`
+						.. ` target={target} hp={body.state.health}`
 				)
 			end
 		end
@@ -398,7 +496,8 @@ local COMMANDS: { [string]: (session: any, markers: Instance, lifecycle: any, pl
 }
 
 -- Fills one session. Called for the first run and after every restart. Yields.
-function DevTest.populate(session: any, markers: Instance): boolean
+function DevTest.populate(session: any, place: any): boolean
+	environment = place
 	assert(RunService:IsStudio(), "DevTest must not run outside Studio")
 
 	session.onEvent = function(_, event)
@@ -419,24 +518,30 @@ function DevTest.populate(session: any, markers: Instance): boolean
 		)
 	end
 
-	if mode == "Encounter" then
+	if mode == "Encounter" or not environment.markers then
 		return startEncounter(session)
 	end
 	session.ai:setEnabled(false) -- fixtures stay still until the encounter is started
-	spawnFixtures(session, markers)
+	spawnFixtures(session, environment.markers)
 	print(`[DevTest] fixtures ready, session {session.id:sub(1, 8)}`)
 	return true
 end
 
 -- Once per server.
-function DevTest.install(lifecycle: any, markers: Instance)
+function DevTest.install(lifecycle: any, place: any)
+	environment = place
+	local markers: Instance? = environment.markers
 	local remote = Instance.new("RemoteEvent")
 	remote.Name = REMOTE_NAME
 	remote.OnServerEvent:Connect(function(player: Player, command: any)
 		local run = if type(command) == "string" then COMMANDS[command] else nil
-		if run and lifecycle.session then
-			run(lifecycle.session, markers, lifecycle, player)
+		if not run or not lifecycle.session then
+			return
+		elseif not markers and (command == "Fixtures" or command == "ResetTargets") then
+			print(`[DevTest] {command} needs the technical arena`)
+			return
 		end
+		run(lifecycle.session, markers :: any, lifecycle, player)
 	end)
 	remote.Parent = ReplicatedStorage
 	print("[DevTest] ready: 1-5 possess, 0 start, P replay, B burst, N targets, H J K attacks")
@@ -444,6 +549,7 @@ function DevTest.install(lifecycle: any, markers: Instance)
 		"[DevTest] survival: 6 die, 7 on cooldown, 8 alone, 9 unreachable, - target dies, = repeated deaths"
 	)
 	print("[DevTest] survival: [ ownership refused once, ] late request, ; five restarts")
+	print("[DevTest] stress: . next preset (8 to 100), , next mode, ' start; F shows the counts")
 	print("[DevTest] AI: M encounter, Z fixtures, T freeze, G barricade, L kill, Y empty, U drain, F status")
 end
 

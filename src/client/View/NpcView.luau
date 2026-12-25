@@ -86,8 +86,8 @@ local function drop(self: NpcView, model: Model)
 	endAttack(self, model)
 end
 
--- own is the player's character: it is never animated here.
-function NpcView.update(self: NpcView, hosts: Instance?, own: Model?, reducedMotion: boolean)
+-- own is the player's character: it is never animated here. limit lowers maxAnimated.
+function NpcView.update(self: NpcView, hosts: Instance?, own: Model?, reducedMotion: boolean, limit: number)
 	local camera = workspace.CurrentCamera
 	local rigs: { NpcPresentation.Rig } = {}
 	for _, model in if hosts and camera then hosts:GetChildren() else {} do
@@ -103,7 +103,8 @@ function NpcView.update(self: NpcView, hosts: Instance?, own: Model?, reducedMot
 			})
 		end
 	end
-	local plan = NpcPresentation.plan(rigs, self._settings.maxDistance, self._settings.maxAnimated)
+	local plan =
+		NpcPresentation.plan(rigs, self._settings.maxDistance, math.min(limit, self._settings.maxAnimated))
 
 	-- Release first, so a body that changed hands is free before anything else uses it.
 	for model in self._movers do

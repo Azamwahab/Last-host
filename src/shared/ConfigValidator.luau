@@ -85,7 +85,7 @@ function ConfigValidator.validate(config: any): { string }
 	if type(run) ~= "table" then
 		table.insert(errors, "run must be a table")
 	else
-		for _, key in { "restartInterval", "startTimeout", "contributionShare" } do
+		for _, key in { "restartInterval", "clientWait", "startTimeout", "contributionShare" } do
 			check(isPositive(run[key]), `run.{key} must be a positive number`)
 		end
 	end
@@ -141,6 +141,48 @@ function ConfigValidator.validate(config: any): { string }
 			end
 		end
 		check(ai.walker.chaseSpeed < ai.playerWalkSpeed, "walkers must be slower than a player host")
+		check(isPositive(ai.maxFull) and ai.maxFull <= ai.maxZombies, "ai.maxFull must fit ai.maxZombies")
+	end
+
+	local population = config.population
+	if type(population) ~= "table" then
+		table.insert(errors, "population must be a table")
+	else
+		for key, value in population do
+			check(isPositive(value), `population.{key} must be a positive number`)
+		end
+		check(
+			population.deactivateDistance > population.activateDistance,
+			"population.deactivateDistance must exceed activateDistance, or rigs would flicker"
+		)
+	end
+
+	local urban = config.urban
+	if type(urban) ~= "table" or type(urban.ai) ~= "table" then
+		table.insert(errors, "urban and urban.ai must be tables")
+	else
+		check(isNonEmptyString(urban.name), "urban.name must be a non-empty string")
+		check(isNonEmptyString(urban.descriptorName), "urban.descriptorName must be a non-empty string")
+		check(isPositive(urban.minSpawnDistance), "urban.minSpawnDistance must be a positive number")
+		for key, value in urban.ai do
+			check(
+				isPositive(value) and type(ai) == "table" and ai[key] ~= nil,
+				`urban.ai.{key} must be a positive number that replaces a value in ai`
+			)
+		end
+		check(urban.ai.maxFull <= urban.ai.maxZombies, "urban.ai.maxFull must fit urban.ai.maxZombies")
+	end
+
+	local quality = config.visualQuality
+	if type(quality) ~= "table" or type(quality.High) ~= "table" or type(quality.Low) ~= "table" then
+		table.insert(errors, "visualQuality needs a High and a Low tier")
+	else
+		for _, name in { "High", "Low" } do
+			check(isPositive(quality[name].animated), `visualQuality.{name}.animated must be positive`)
+			check(isPositive(quality[name].lights), `visualQuality.{name}.lights must be positive`)
+		end
+		check(isPositive(quality.slowFrame), "visualQuality.slowFrame must be a positive number")
+		check(isPositive(quality.slowSeconds), "visualQuality.slowSeconds must be a positive number")
 	end
 
 	local classes = config.hostClasses
@@ -170,6 +212,11 @@ function ConfigValidator.validate(config: any): { string }
 		return errors
 	end
 
+	local bounds = fixture.bounds
+	check(
+		type(bounds) == "table" and bounds.minX < bounds.maxX and bounds.minZ < bounds.maxZ,
+		"fixture.bounds must enclose an area"
+	)
 	check(isNonEmptyString(fixture.name), "fixture.name must be a non-empty string")
 	check(isNonEmptyString(fixture.spawnName), "fixture.spawnName must be a non-empty string")
 	check(isNonEmptyString(fixture.markerFolderName), "fixture.markerFolderName must be a non-empty string")

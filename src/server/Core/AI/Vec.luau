@@ -27,6 +27,11 @@ function Vec.flat(a: Vec, b: Vec): number
 	return math.sqrt(x * x + z * z)
 end
 
+function Vec.distance(a: Vec, b: Vec): number
+	local x, y, z = a.x - b.x, a.y - b.y, a.z - b.z
+	return math.sqrt(x * x + y * y + z * z)
+end
+
 -- Ground-plane unit vector from a to b; zero if they coincide.
 function Vec.toward(a: Vec, b: Vec): Vec
 	local x, z = b.x - a.x, b.z - a.z

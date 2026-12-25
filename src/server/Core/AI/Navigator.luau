@@ -11,11 +11,13 @@ export type Waypoint = { x: number, y: number, z: number, jump: boolean? }
 
 export type Settings = {
 	arriveRadius: number,
+	levelHeight: number,
 	waypointRadius: number,
 	replanInterval: number,
 	replanDistance: number,
 	clearInterval: number,
 	stuckSeconds: number,
+	waitSeconds: number,
 	stuckDistance: number,
 	maxStuck: number,
 	maxPathFailures: number,
@@ -40,6 +42,7 @@ export type Nav = {
 	clearResult: boolean,
 	progressAt: number,
 	progressPosition: Vec.Vec?,
+	waiting: boolean, -- standing still because there is no route yet
 	stuck: number,
 	failures: number,
 }
@@ -47,6 +50,11 @@ export type Nav = {
 export type Status = "idle" | "arrived" | "moving" | "waiting" | "unreachable"
 
 local Navigator = {}
+
+-- Within this distance on the ground and on the same floor.
+local function near(settings: Settings, a: Vec.Vec, b: Vec.Vec, radius: number): boolean
+	return Vec.flat(a, b) <= radius and math.abs(a.y - b.y) <= settings.levelHeight
+end
 
 function Navigator.new(): Nav
 	return {
@@ -61,6 +69,7 @@ function Navigator.new(): Nav
 		clearResult = false,
 		progressAt = 0,
 		progressPosition = nil,
+		waiting = false,
 		stuck = 0,
 		failures = 0,
 	}
@@ -74,6 +83,7 @@ function Navigator.cancel(nav: Nav)
 	nav.pending = false
 	nav.clearCheckedAt = -math.huge
 	nav.progressPosition = nil
+	nav.waiting = false
 	nav.stuck = 0
 	nav.failures = 0
 end
@@ -81,7 +91,7 @@ end
 -- A moving target may be updated often; the route is kept until it has moved far enough.
 function Navigator.setGoal(nav: Nav, settings: Settings, goal: Vec.Vec)
 	local previous = nav.goal
-	if previous and Vec.flat(previous, goal) > settings.replanDistance then
+	if previous and Vec.distance(previous, goal) > settings.replanDistance then
 		nav.clearCheckedAt = -math.huge
 		nav.failures = 0
 	end
@@ -115,7 +125,12 @@ function Navigator.step(
 	if not goal then
 		return "idle"
 	end
-	if Vec.flat(position, goal) <= settings.arriveRadius then
+	if now - nav.clearCheckedAt >= settings.clearInterval then
+		nav.clearCheckedAt = now
+		nav.clearResult = env.clear(goal)
+	end
+	-- Beside the goal but behind a wall, a window or a rail is not there yet.
+	if nav.clearResult and near(settings, position, goal, settings.arriveRadius) then
 		nav.progressPosition = nil
 		nav.stuck = 0
 		return "arrived"
@@ -125,11 +140,17 @@ function Navigator.step(
 		return "unreachable"
 	end
 
+	-- A crowd shares few path computations, so waiting for one is not yet being stuck.
+	if nav.waiting and (nav.waypoints or nav.clearResult) then
+		nav.waiting = false
+		nav.progressAt = now
+	end
+	local patience = if nav.waiting then settings.waitSeconds else settings.stuckSeconds
 	local progress = nav.progressPosition
-	if not progress or Vec.flat(position, progress) >= settings.stuckDistance then
+	if not progress or Vec.distance(position, progress) >= settings.stuckDistance then
 		nav.progressPosition = position
 		nav.progressAt = now
-	elseif now - nav.progressAt > settings.stuckSeconds then
+	elseif now - nav.progressAt > patience then
 		nav.stuck += 1
 		nav.progressAt = now
 		nav.waypoints = nil
@@ -142,10 +163,6 @@ function Navigator.step(
 		env.jump()
 	end
 
-	if now - nav.clearCheckedAt >= settings.clearInterval then
-		nav.clearCheckedAt = now
-		nav.clearResult = env.clear(goal)
-	end
 	if nav.clearResult then
 		nav.waypoints = nil
 		env.move(goal, true)
@@ -154,7 +171,7 @@ function Navigator.step(
 
 	local pathGoal = nav.pathGoal
 	local outdated = not nav.waypoints
-		or (pathGoal ~= nil and Vec.flat(pathGoal, goal) > settings.replanDistance)
+		or (pathGoal ~= nil and Vec.distance(pathGoal, goal) > settings.replanDistance)
 	if outdated and not nav.pending and now >= nav.nextRequestAt then
 		nav.token += 1
 		nav.pending = true
@@ -169,7 +186,7 @@ function Navigator.step(
 	local waypoints = nav.waypoints
 	while waypoints and nav.index <= #waypoints do
 		local waypoint = waypoints[nav.index]
-		if Vec.flat(position, waypoint) > settings.waypointRadius then
+		if not near(settings, position, waypoint, settings.waypointRadius) then
 			env.move(waypoint, false)
 			if waypoint.jump then
 				env.jump()
@@ -179,6 +196,7 @@ function Navigator.step(
 		nav.index += 1
 	end
 	nav.waypoints = nil
+	nav.waiting = true
 	return "waiting"
 end
 

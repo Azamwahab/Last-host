@@ -6,12 +6,17 @@
 	An agent exists only while its body holds a current AIHandoff lease. Thinking is
 	staggered and capped per update, path computations are capped, and dead bodies are
 	removed after a delay.
+
+	Only settings.maxFull infected think at the full rate: the ones nearest to a player or
+	in a fight. The rest decide, move and plan routes less often, but attack, take damage
+	and die by exactly the same rules.
 ]]
 
 local AIHandoff = require("../AIHandoff")
 local HostRegistry = require("../HostRegistry")
 local HumanBrain = require("./HumanBrain")
 local Navigator = require("./Navigator")
+local Tiers = require("./Tiers")
 local Types = require("./Types")
 local Vec = require("./Vec")
 local WalkerBrain = require("./WalkerBrain")
@@ -30,6 +35,7 @@ export type Engine = {
 	setPhase: (body: Body, phase: string?) -> (),
 	lineOfSight: (source: Body, target: Body) -> boolean,
 	lineOfFire: (source: Body, target: Body) -> boolean,
+	reach: (source: Body, target: Body) -> boolean,
 	clearPath: (body: Body, goal: Vec.Vec) -> boolean,
 	-- Must call done exactly once, possibly later, with nil if there is no route.
 	computePath: (body: Body, goal: Vec.Vec, done: ({ Navigator.Waypoint }?) -> ()) -> (),
@@ -41,6 +47,7 @@ export type Dependencies = {
 	combat: any,
 	engine: Engine,
 	settings: any,
+	space: Types.Space,
 	weapons: { [string]: any },
 	classOf: (classId: string) -> any,
 	now: () -> number,
@@ -61,6 +68,11 @@ type Fields = {
 	_corpses: { [string]: number },
 	_faults: { [string]: boolean },
 	_positions: { [string]: Vec.Vec },
+	_living: { [string]: { Body } }, -- by faction, this update
+	_cells: { [number]: { string } }, -- agents by place, for separation
+	_attackers: { [string]: number }, -- infected now hitting each body
+	_reducedNav: Navigator.Settings,
+	_nextTiersAt: number,
 	_pathsRunning: number,
 	_pathsThisUpdate: number,
 	_spawned: number,
@@ -91,10 +103,10 @@ local function perceive(self: Director, agent: Agent, wanted: string, range: num
 	if not me then
 		return found
 	end
-	for _, body in self._deps.registry:all() do
-		if body ~= agent.body and body.state.health > 0 and faction(self, body) == wanted then
+	for _, body in self._living[wanted] or {} do
+		if body ~= agent.body and body.state.health > 0 then
 			local position = positionOf(self, body)
-			local distance = if position then Vec.flat(me, position) else math.huge
+			local distance = if position then Vec.distance(me, position) else math.huge
 			if position and distance <= range then
 				table.insert(found, { body = body, position = position, distance = distance })
 			end
@@ -105,7 +117,9 @@ local function perceive(self: Director, agent: Agent, wanted: string, range: num
 	end)
 	-- Sight checks cost rays, so only the nearest few are tested.
 	local visible: { Types.Sighting } = {}
-	for index = 1, math.min(#found, self._deps.settings.sightChecks) do
+	local settings = self._deps.settings
+	local checks = if agent.full then settings.sightChecks else settings.reducedSightChecks
+	for index = 1, math.min(#found, checks) do
 		if self._deps.engine.lineOfSight(agent.body, found[index].body) then
 			table.insert(visible, found[index])
 		end
@@ -123,7 +137,7 @@ local function noiseFor(self: Director, agent: Agent, range: number): Types.Nois
 			and noise.bodyId ~= agent.body.id
 			and now - noise.at <= self._deps.settings.noiseSeconds
 			and (agent.unreachable[noise.bodyId] or 0) <= now
-			and Vec.flat(me, noise.position) <= range
+			and Vec.distance(me, noise.position) <= range
 		then
 			return noise
 		end
@@ -131,7 +145,20 @@ local function noiseFor(self: Director, agent: Agent, range: number): Types.Nois
 	return nil
 end
 
+-- Hitting one target from every side at once would be neither fair nor readable.
+local function mayAttack(self: Director, targetId: string): boolean
+	local count = self._attackers[targetId] or 0
+	if count >= self._deps.settings.attackSlots then
+		return false
+	end
+	self._attackers[targetId] = count + 1
+	return true
+end
+
 function Director.new(deps: Dependencies): Director
+	local reducedNav: any = table.clone(deps.settings.nav)
+	reducedNav.replanInterval = deps.settings.reducedPathInterval
+	reducedNav.clearInterval = deps.settings.reducedInterval
 	local self: Director = setmetatable(
 		{
 			_deps = deps,
@@ -140,6 +167,11 @@ function Director.new(deps: Dependencies): Director
 			_corpses = {},
 			_faults = {},
 			_positions = {},
+			_living = {},
+			_cells = {},
+			_attackers = {},
+			_reducedNav = reducedNav,
+			_nextTiersAt = 0,
 			_pathsRunning = 0,
 			_pathsThisUpdate = 0,
 			_spawned = 0,
@@ -150,6 +182,7 @@ function Director.new(deps: Dependencies): Director
 
 	self._context = {
 		settings = deps.settings,
+		space = deps.space,
 		weapons = deps.weapons,
 		now = deps.now(),
 		random = deps.random,
@@ -166,6 +199,10 @@ function Director.new(deps: Dependencies): Director
 		end,
 		lineOfSight = deps.engine.lineOfSight,
 		lineOfFire = deps.engine.lineOfFire,
+		reach = deps.engine.reach,
+		mayAttack = function(targetId)
+			return mayAttack(self, targetId)
+		end,
 		clearPath = deps.engine.clearPath,
 		noiseFor = function(agent, range)
 			return noiseFor(self, agent, range)
@@ -207,6 +244,8 @@ function Director.start(self: Director, body: Body, lease: AIHandoff.Lease)
 		home = position,
 		state = "Idle",
 		dormant = false,
+		full = class.faction ~= "Infected", -- infected get a place at the next update
+		nextMoveAt = 0,
 		nav = Navigator.new(),
 		speed = 0,
 		targetId = nil,
@@ -219,10 +258,12 @@ function Director.start(self: Director, body: Body, lease: AIHandoff.Lease)
 		reactAt = 0,
 		burstLeft = self._deps.settings.human.burst,
 		nextShotAt = 0,
+		nextReachAt = 0,
 		windupEndsAt = nil,
 		recoverUntil = nil,
 	}
 	self._agents[body.id] = agent
+	self._nextTiersAt = 0
 	-- A released body must not carry on with its former owner's movement.
 	self._deps.engine.stop(body)
 	self._deps.engine.setControlled(body, true)
@@ -299,22 +340,35 @@ local function requestPath(self: Director, agent: Agent, goal: Vec.Vec, token: n
 	return true
 end
 
--- A push away from agents standing too close.
+local function cellAt(x: number, z: number): number
+	return x * 65536 + z
+end
+
+-- A push away from agents standing too close on the same floor.
 local function separation(self: Director, agent: Agent, me: Vec.Vec): Vec.Vec
-	local radius = self._deps.settings.separationRadius
+	local settings = self._deps.settings
+	local radius = settings.separationRadius
 	local push = Vec.new(0, 0, 0)
-	for id, other in self._agents do
-		local position = self._positions[id]
-		if other ~= agent and position then
-			local distance = Vec.flat(me, position)
-			if distance < radius then
-				local away = Vec.toward(position, me)
-				if distance < 0.1 then
-					-- Exactly overlapping: any direction that differs between the two.
-					local side = if agent.body.id < id then 1 else -1
-					away = Vec.new(side, 0, 0)
+	local cx, cz = me.x // radius, me.z // radius
+	for x = cx - 1, cx + 1 do
+		for z = cz - 1, cz + 1 do
+			for _, id in self._cells[cellAt(x, z)] or {} do
+				local position = self._positions[id]
+				local distance = if position then Vec.flat(me, position) else radius
+				if
+					id ~= agent.body.id
+					and self._agents[id]
+					and distance < radius
+					and math.abs(me.y - position.y) <= settings.nav.levelHeight
+				then
+					local away = Vec.toward(position, me)
+					if distance < 0.1 then
+						-- Exactly overlapping: any direction that differs between the two.
+						local side = if agent.body.id < id then 1 else -1
+						away = Vec.new(side, 0, 0)
+					end
+					push = Vec.add(push, Vec.scale(away, (radius - distance) / radius))
 				end
-				push = Vec.add(push, Vec.scale(away, (radius - distance) / radius))
 			end
 		end
 	end
@@ -340,7 +394,13 @@ end
 
 local function move(self: Director, agent: Agent, me: Vec.Vec, now: number)
 	local engine, settings = self._deps.engine, self._deps.settings
-	local status = Navigator.step(agent.nav, settings.nav, me, now, {
+	if now < agent.nextMoveAt then
+		return
+	elseif not agent.full then
+		agent.nextMoveAt = now + settings.reducedMoveInterval
+	end
+	local navigation = if agent.full then settings.nav else self._reducedNav
+	local status = Navigator.step(agent.nav, navigation, me, now, {
 		clear = function(goal)
 			return engine.clearPath(agent.body, goal)
 		end,
@@ -439,7 +499,13 @@ local function step(
 
 	local brain: any = if agent.faction == "Infected" then WalkerBrain else HumanBrain
 	if due then
-		agent.nextThinkAt = now + (if dormant then settings.dormantInterval else settings.thinkInterval)
+		agent.nextThinkAt = now
+			+ (
+				if dormant
+					then settings.dormantInterval
+					elseif agent.full then settings.thinkInterval
+					else settings.reducedInterval
+			)
 		if not dormant then
 			brain.think(self._context, agent)
 		end
@@ -462,6 +528,50 @@ local function step(
 	end
 end
 
+-- Hurt a moment ago, or after somebody.
+local function isEngaged(self: Director, agent: Agent, now: number): boolean
+	if agent.targetId or agent.windupEndsAt then
+		return true
+	end
+	for _, entry in agent.hurtBy do
+		if now - entry.at <= self._deps.settings.walker.memorySeconds then
+			return true
+		end
+	end
+	return false
+end
+
+local function assignTiers(self: Director, observers: { Vec.Vec }, now: number)
+	local settings = self._deps.settings
+	if now < self._nextTiersAt then
+		return
+	end
+	self._nextTiersAt = now + settings.tierInterval
+	local entries: { Tiers.Entry } = {}
+	for id, agent in self._agents do
+		local me = self._positions[id]
+		if agent.faction == "Infected" and me then
+			local distance = if #observers == 0 then 0 else math.huge
+			for _, position in observers do
+				distance = math.min(distance, Vec.distance(me, position))
+			end
+			if isEngaged(self, agent, now) then
+				distance -= settings.combatPriority
+			end
+			table.insert(entries, { id = id, value = distance, holds = agent.full })
+		end
+	end
+	local chosen = Tiers.choose(entries, settings.maxFull, settings.tierMargin)
+	for _, entry in entries do
+		local agent = self._agents[entry.id]
+		if chosen[entry.id] and not agent.full then
+			agent.nextThinkAt = math.min(agent.nextThinkAt, now + settings.thinkInterval)
+			agent.nextMoveAt = now
+		end
+		agent.full = chosen[entry.id] == true
+	end
+end
+
 -- Call every settings.updateInterval.
 function Director.update(self: Director)
 	local deps, settings = self._deps, self._deps.settings
@@ -474,9 +584,26 @@ function Director.update(self: Director)
 	self._pathsThisUpdate = 0
 
 	table.clear(self._positions)
+	table.clear(self._cells)
+	table.clear(self._attackers)
+	self._living = { Human = {}, Infected = {} }
+	local radius = settings.separationRadius
 	for _, body in deps.registry:all() do
-		if body.state.health > 0 then
-			self._positions[body.id] = deps.engine.position(body)
+		local position = if body.state.health > 0 then deps.engine.position(body) else nil
+		local side = self._living[faction(self, body) or ""]
+		if position and side then
+			self._positions[body.id] = position
+			table.insert(side, body)
+			local agent = self._agents[body.id]
+			if agent then
+				local key = cellAt(position.x // radius, position.z // radius)
+				self._cells[key] = self._cells[key] or {}
+				table.insert(self._cells[key], body.id)
+				local hitting = agent.windupEndsAt or (agent.recoverUntil and now < agent.recoverUntil)
+				if hitting and agent.targetId then
+					self._attackers[agent.targetId] = (self._attackers[agent.targetId] or 0) + 1
+				end
+			end
 		end
 	end
 
@@ -496,6 +623,7 @@ function Director.update(self: Director)
 	end)
 
 	local observers = deps.observers()
+	assignTiers(self, observers, now)
 	local thought = 0
 	for _, id in ids do
 		local agent = self._agents[id]
@@ -549,19 +677,59 @@ function Director.canSpawn(self: Director, wanted: string): boolean
 	return count < limit
 end
 
+-- Whether taking this body out of the world now would be noticed in a fight.
+function Director.isEngaged(self: Director, bodyId: string): boolean
+	local agent = self._agents[bodyId]
+	return agent ~= nil and isEngaged(self, agent, self._deps.now())
+end
+
+-- Where shots were heard recently.
+function Director.alerts(self: Director): { Vec.Vec }
+	local list: { Vec.Vec } = {}
+	for _, noise in self._noises do
+		if self._deps.now() - noise.at <= self._deps.settings.noiseSeconds then
+			table.insert(list, noise.position)
+		end
+	end
+	return list
+end
+
 function Director.agent(self: Director, bodyId: string): Agent?
 	return self._agents[bodyId]
 end
 
-function Director.stats(self: Director): { agents: number, paths: number, noises: number, corpses: number }
-	local agents, corpses = 0, 0
-	for _ in self._agents do
+export type Stats = {
+	agents: number,
+	full: number, -- infected thinking at the full rate
+	reduced: number,
+	paths: number,
+	noises: number,
+	corpses: number,
+}
+
+function Director.stats(self: Director): Stats
+	local agents, corpses, full, reduced = 0, 0, 0, 0
+	for _, agent in self._agents do
 		agents += 1
+		if agent.faction == "Infected" then
+			if agent.full then
+				full += 1
+			else
+				reduced += 1
+			end
+		end
 	end
 	for _ in self._corpses do
 		corpses += 1
 	end
-	return { agents = agents, paths = self._pathsRunning, noises = #self._noises, corpses = corpses }
+	return {
+		agents = agents,
+		full = full,
+		reduced = reduced,
+		paths = self._pathsRunning,
+		noises = #self._noises,
+		corpses = corpses,
+	}
 end
 
 return Director

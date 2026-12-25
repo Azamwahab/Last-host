@@ -13,6 +13,8 @@ type Context = Types.Context
 
 local WalkerBrain = {}
 
+local REACH_INTERVAL = 0.3
+
 -- Recent damage from an attacker, fading to nothing over the memory time.
 local function grudge(context: Context, agent: Agent, bodyId: string): number
 	local entry = agent.hurtBy[bodyId]
@@ -59,7 +61,8 @@ local function chooseTarget(context: Context, agent: Agent, me: Vec.Vec): (strin
 				and id == agent.targetId
 				and context.now - agent.lastSeen.at <= settings.loseSightSeconds
 			if recent or grudge(context, agent, id) > 0 then
-				candidates[id] = { position = position, distance = Vec.flat(me, position), visible = false }
+				candidates[id] =
+					{ position = position, distance = Vec.distance(me, position), visible = false }
 			end
 		end
 	end
@@ -149,7 +152,7 @@ function WalkerBrain.think(context: Context, agent: Agent)
 	if destination then
 		context.enter(agent, "Investigate")
 		context.go(agent, destination, settings.chaseSpeed)
-	elseif agent.state ~= "Investigate" or not agent.nav.goal or Vec.flat(me, agent.nav.goal) <= 4 then
+	elseif agent.state ~= "Investigate" or not agent.nav.goal or Vec.distance(me, agent.nav.goal) <= 4 then
 		wander(context, agent)
 	end
 end
@@ -201,11 +204,16 @@ function WalkerBrain.act(context: Context, agent: Agent)
 		end
 		return
 	end
-	if Vec.flat(me, at) <= attack.range * 0.8 and context.lineOfSight(agent.body, target) then
+	-- A target behind glass or on another floor is still chased, just not hit.
+	if Vec.distance(me, at) <= attack.range * 0.8 and context.now >= agent.nextReachAt then
+		if not context.lineOfSight(agent.body, target) or not context.reach(agent.body, target) then
+			agent.nextReachAt = context.now + REACH_INTERVAL
+			return
+		end
 		context.halt(agent)
 		context.face(agent, at)
 		-- Start early enough that hits, not wind-ups, are spaced by the attack interval.
-		if context.now + settings.windup >= agent.body.state.nextFireAt then
+		if context.now + settings.windup >= agent.body.state.nextFireAt and context.mayAttack(target.id) then
 			agent.windupEndsAt = context.now + settings.windup
 			context.enter(agent, "Windup")
 			context.phase(agent, "windup")

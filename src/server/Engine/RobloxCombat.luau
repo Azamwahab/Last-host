@@ -1,9 +1,10 @@
 --!strict
 --[[
-	Roblox side of CombatService: shot origins, raycasts, rig health and placeholder
-	weapons. Behavior in the engine is unverified; see PENDING_STUDIO_TESTS.md.
+	Roblox side of CombatService: shot origins, raycasts, rig health and the held weapon
+	model. Behavior in the engine is unverified; see PENDING_STUDIO_TESTS.md.
 ]]
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local CombatService = require("../Core/CombatService")
@@ -11,18 +12,15 @@ local HostRegistry = require("../Core/HostRegistry")
 local PossessionService = require("../Core/PossessionService")
 local RigLookup = require("../Core/RigLookup")
 
+local shared = ReplicatedStorage:WaitForChild("LastHostShared")
+local WeaponModels = require(shared:WaitForChild("WeaponModels"))
+
 type Body = HostRegistry.Body
 type Vec = CombatService.Vec
 
 local RobloxCombat = {}
 
-local WEAPON_NAME = "PlaceholderWeapon"
-local WEAPON_COLOR = Color3.fromRGB(35, 36, 38)
-local SIZES: { [string]: Vector3 } = {
-	Pistol = Vector3.new(0.25, 0.4, 0.9),
-	AssaultRifle = Vector3.new(0.3, 0.5, 2.6),
-	Shotgun = Vector3.new(0.35, 0.35, 3),
-}
+local GRIP = CFrame.new(0, -0.2, 0) -- in the right hand, barrel toward -Z
 
 local function toVec(value: Vector3): Vec
 	return { x = value.X, y = value.Y, z = value.Z }
@@ -45,38 +43,55 @@ function RobloxCombat.showHealth(body: Body, health: number)
 	end
 end
 
--- A plain block held in the right hand. Final weapon art belongs to P2-VISUAL-01.
+--[[
+	Puts the equipped weapon's model in the right hand, replacing the one before. The parts
+	are weightless and cannot be hit, touched or bumped, so they change neither movement
+	nor any ray of the game.
+]]
 function RobloxCombat.showWeapon(body: Body)
 	local model = body.handle :: Model
-	local old = model:FindFirstChild(WEAPON_NAME)
+	local old = model:FindFirstChild(WeaponModels.modelName)
 	if old then
 		old:Destroy()
 	end
 	local equipped = body.state.equipped
-	local size = if equipped then SIZES[equipped] else nil
+	local look = if equipped then WeaponModels.models[equipped] else nil
 	local hand = model:FindFirstChild("RightHand")
-	if not size or not hand or not hand:IsA("BasePart") then
+	if not look or not hand or not hand:IsA("BasePart") then
 		return
 	end
-	local part = Instance.new("Part")
-	part.Name = WEAPON_NAME
-	part.Size = size
-	part.Color = WEAPON_COLOR
-	part.Material = Enum.Material.SmoothPlastic
-	part.CanCollide = false
-	part.CanQuery = false
-	part.CanTouch = false
-	part.Massless = true
-	part.CFrame = hand.CFrame * CFrame.new(0, -0.2, -size.Z / 2 + 0.3)
-	local muzzle = Instance.new("Attachment")
-	muzzle.Name = "Muzzle"
-	muzzle.Position = Vector3.new(0, 0, -size.Z / 2)
-	muzzle.Parent = part
-	local weld = Instance.new("WeldConstraint")
-	weld.Part0 = hand
-	weld.Part1 = part
-	weld.Parent = part
-	part.Parent = model
+	local weapon = Instance.new("Model")
+	weapon.Name = WeaponModels.modelName
+	for index, piece in look.parts do
+		local offset = GRIP
+			* CFrame.new(piece.at[1], piece.at[2], piece.at[3])
+			* CFrame.Angles(math.rad(piece.pitch or 0), 0, 0)
+		local part = Instance.new("Part")
+		part.Name = piece.name
+		part.Size = Vector3.new(piece.size[1], piece.size[2], piece.size[3])
+		part.Color = Color3.fromRGB(piece.color[1], piece.color[2], piece.color[3])
+		part.Material = (Enum.Material :: any)[piece.material or "SmoothPlastic"]
+		part.CanCollide = false
+		part.CanQuery = false
+		part.CanTouch = false
+		part.CastShadow = false
+		part.Massless = true
+		part.CFrame = hand.CFrame * offset
+		local weld = Instance.new("Weld")
+		weld.Part0 = hand
+		weld.Part1 = part
+		weld.C0 = offset
+		weld.Parent = part
+		part.Parent = weapon
+		if index == 1 then
+			local at = look.muzzle
+			local muzzle = Instance.new("Attachment")
+			muzzle.Name = WeaponModels.muzzleName
+			muzzle.CFrame = offset:Inverse() * GRIP * CFrame.new(at[1], at[2], at[3])
+			muzzle.Parent = part
+		end
+	end
+	weapon.Parent = model
 end
 
 function RobloxCombat.newEngine(

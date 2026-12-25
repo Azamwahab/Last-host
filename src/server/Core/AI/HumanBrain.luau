@@ -40,11 +40,11 @@ local function safety(context: Context, agent: Agent, me: Vec.Vec, threats: { Si
 	local function clearance(point: Vec.Vec): number
 		local nearest = math.huge
 		for _, threat in threats do
-			nearest = math.min(nearest, Vec.flat(point, threat.position))
+			nearest = math.min(nearest, Vec.distance(point, threat.position))
 		end
 		return nearest
 	end
-	local settings = context.settings.human
+	local settings, bounds = context.settings.human, context.space.bounds
 	local current = clearance(me)
 	local best: Vec.Vec?, bestScore = nil, current + 2 -- must be worth moving
 	for index = 0, FLEE_DIRECTIONS - 1 do
@@ -54,11 +54,33 @@ local function safety(context: Context, agent: Agent, me: Vec.Vec, threats: { Si
 			me.y,
 			me.z + math.sin(angle) * settings.fleeDistance
 		)
-		local limit = context.settings.arenaRadius
-		if math.abs(point.x) <= limit and math.abs(point.z) <= limit then
+		if
+			point.x >= bounds.minX
+			and point.x <= bounds.maxX
+			and point.z >= bounds.minZ
+			and point.z <= bounds.maxZ
+		then
 			local score = clearance(point)
 			if not context.clearPath(agent.body, point) then
-				score *= 0.6
+				-- On an authored map such a point may be inside a wall; use its known spots.
+				score *= if #context.space.points > 0 then 0 else 0.6
+			end
+			if score > bestScore then
+				best, bestScore = point, score
+			end
+		end
+	end
+	-- Known spots lead round corners and up stairs, where a straight run cannot.
+	for _, point in context.space.points do
+		local distance = Vec.distance(me, point)
+		if distance > 8 and distance <= context.settings.fleePointRange then
+			local score = math.min(clearance(point), current + settings.fleeDistance) * 0.8 - distance * 0.05
+			local way = Vec.toward(me, point)
+			for _, threat in threats do
+				local toThreat = Vec.toward(me, threat.position)
+				if threat.distance < distance and way.x * toThreat.x + way.z * toThreat.z > 0.7 then
+					score = 0 -- past an infected
+				end
 			end
 			if score > bestScore then
 				best, bestScore = point, score
@@ -77,10 +99,10 @@ local function flee(
 ): boolean
 	-- Keep a chosen destination until it is reached or a threat gets near it.
 	local goal = agent.nav.goal
-	if agent.state == state and goal and Vec.flat(me, goal) > 4 then
+	if agent.state == state and goal and Vec.distance(me, goal) > 4 then
 		local safe = true
 		for _, threat in threats do
-			safe = safe and Vec.flat(goal, threat.position) > context.settings.human.threatRadius
+			safe = safe and Vec.distance(goal, threat.position) > context.settings.human.threatRadius
 		end
 		if safe then
 			return true

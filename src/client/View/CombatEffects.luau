@@ -2,9 +2,13 @@
 -- Short, local presentation of shots the client fired. Hits come from the server.
 
 local Debris = game:GetService("Debris")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Recoil = require("../Core/Recoil")
+
+local shared = ReplicatedStorage:WaitForChild("LastHostShared")
+local WeaponModels = require(shared:WaitForChild("WeaponModels"))
 
 local TRACER = Color3.fromRGB(255, 220, 150)
 local IMPACT = Color3.fromRGB(218, 221, 216)
@@ -19,8 +23,8 @@ type Fields = { _recoil: Recoil.Recoil }
 export type CombatEffects = typeof(setmetatable({} :: Fields, CombatEffects))
 
 local function muzzleOf(model: Model?): Attachment?
-	local weapon = model and model:FindFirstChild("PlaceholderWeapon")
-	local muzzle = weapon and weapon:FindFirstChild("Muzzle")
+	local weapon = model and model:FindFirstChild(WeaponModels.modelName)
+	local muzzle = weapon and weapon:FindFirstChild(WeaponModels.muzzleName, true)
 	return if muzzle and muzzle:IsA("Attachment") then muzzle else nil
 end
 

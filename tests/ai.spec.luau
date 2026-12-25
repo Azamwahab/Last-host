@@ -42,6 +42,7 @@ local function arena(changes: any?): any
 	w.walls = {} -- block sight, shots and movement
 	w.lowWalls = {} -- block movement and melee only
 	w.pathRequests = {}
+	w.points = {} -- known open spots for fleeing survivors
 	w.route = nil -- function(from, goal) -> waypoints, to answer paths at once
 	w.observer = nil
 	w.kept = {}
@@ -56,7 +57,7 @@ local function arena(changes: any?): any
 		return false
 	end
 	local function at(body: any): any
-		return { x = body.handle.x, y = 3, z = body.handle.z or 0 }
+		return { x = body.handle.x, y = body.handle.y or 3, z = body.handle.z or 0 }
 	end
 
 	w.onRaycast = function(shooter, origin, direction, range)
@@ -111,8 +112,14 @@ local function arena(changes: any?): any
 			local hit = w.onRaycast(source, from, direction, distance + 2)
 			return hit ~= nil and hit.bodyId == target.id
 		end,
+		reach = function(source, target)
+			local from, to = at(source), at(target)
+			return not blocked(from, to, w.walls) and not blocked(from, to, w.lowWalls)
+		end,
 		clearPath = function(body, goal)
-			return not blocked(at(body), goal, w.walls) and not blocked(at(body), goal, w.lowWalls)
+			return math.abs(at(body).y - goal.y) <= 2.5
+				and not blocked(at(body), goal, w.walls)
+				and not blocked(at(body), goal, w.lowWalls)
 		end,
 		computePath = function(body, goal, done)
 			table.insert(w.pathRequests, { body = body, goal = goal, done = done })
@@ -128,6 +135,7 @@ local function arena(changes: any?): any
 		combat = w.combat,
 		engine = w.engine,
 		settings = settings,
+		space = { bounds = Config.fixture.bounds, points = w.points },
 		weapons = Config.weapons,
 		classOf = function(classId)
 			return Config.hostClasses[classId]
@@ -848,6 +856,115 @@ test("a whole encounter stays consistent", function()
 	for _, message in w.logs do
 		expect(not message:find("failed"), "no errors: " .. message)
 	end
+end)
+
+test("another floor is chased by the stairs, never hit through the ceiling", function()
+	local w = arena()
+	local walker = w.zombie(0)
+	local victim = w.civilian(2)
+	victim.handle.y, victim.handle.frozen = 17, true
+	w.run(3)
+	equal(target(w, walker), victim.id, "noticed")
+	equal(walker.handle.phase, nil, "no attack from the floor below")
+	equal(victim.state.health, 80, "unhurt")
+	local request
+	for _, entry in w.pathRequests do
+		request = if entry.body == walker then entry else request
+	end
+	expect(request, "asks for a route up")
+	-- Waiting a while for it does not make the route worthless. Straight below the goal is not at the goal.
+	request.done({ { x = walker.handle.x, y = 0, z = 0 }, { x = 30, y = 7, z = 0 }, { x = 2, y = 14, z = 0 } })
+	w.run(0.5)
+	expect(walker.handle.walk and walker.handle.walk.x > 20, "sets off toward the stairs")
+end)
+
+test("a target behind glass is chased, not swiped at", function()
+	local w = arena()
+	w.lowWalls = { { 2, -30, 2, 30 } } -- can be seen through, not reached through
+	local walker = w.zombie(0)
+	local victim = w.civilian(3)
+	victim.handle.frozen = true
+	w.run(3, function()
+		expect(walker.handle.phase == nil, "no attack begins")
+	end)
+	equal(victim.state.health, 80, "unhurt")
+	expect(#w.pathRequests > 0, "looks for a way round")
+	w.lowWalls = {}
+	w.run(3)
+	expect(victim.state.health < 80, "hit once nothing is in between")
+end)
+
+test("only some infected think at the full rate", function()
+	local w = arena({ maxFull = 6, maxZombies = 20, maxThinksPerUpdate = 20 })
+	w.observer = { x = 0, y = 3, z = 0 }
+	local walkers = {}
+	for index = 1, 16 do
+		table.insert(walkers, w.zombie(index * 6 - 50, 40))
+	end
+	w.run(1)
+	local stats = w.director:stats()
+	equal(stats.full, 6, "limit")
+	equal(stats.reduced, 10, "the rest are reduced")
+	local far
+	for _, body in walkers do
+		local agent = w.director:agent(body.id)
+		if not agent.full and (not far or math.abs(body.handle.x) > math.abs(far.handle.x)) then
+			far = body
+		end
+	end
+	expect(math.abs(far.handle.x) > 25, "the far ones")
+	-- Being shot at brings one into the fight at once, wherever it stands.
+	w.director:damaged("S:B999", far.id, 20)
+	w.run(1)
+	expect(w.director:agent(far.id).full, "an engaged infected gets a place")
+	equal(w.director:stats().full, 6, "and the limit holds")
+end)
+
+test("a reduced infected still attacks by the same rules", function()
+	local w = arena({ maxFull = 1 })
+	w.zombie(-40, -40)
+	w.observer = { x = -40, y = 3, z = -40 }
+	local walker = w.zombie(30)
+	local victim = w.civilian(36)
+	victim.handle.frozen = true
+	w.settings.combatPriority = 0
+	w.run(8)
+	expect(not w.director:agent(walker.id).full, "reduced")
+	expect(victim.state.health < 80, "bites")
+	for index, report in w.reports do
+		equal(report.applied, 2, `bite {index} is an ordinary one`)
+	end
+end)
+
+test("one target is not attacked by a whole crowd at once", function()
+	local w = arena({ attackSlots = 3 })
+	local victim = w.officer(0)
+	victim.state.ammo.Pistol, victim.state.reserve.Pistol = 0, 0
+	victim.handle.frozen = true
+	for index = 1, 9 do
+		w.zombie(math.cos(index) * 6, math.sin(index) * 6)
+	end
+	local most = 0
+	w.run(6, function()
+		local now = 0
+		for _, body in w.registry:all() do
+			now += if body.handle.phase == "windup" then 1 else 0
+		end
+		most = math.max(most, now)
+	end)
+	expect(most > 0 and most <= 3, `at most three wind-ups together (saw {most})`)
+end)
+
+test("a cornered survivor uses known ways out", function()
+	local w = arena()
+	w.walls = { { 10, -60, 10, 60 }, { -60, 10, 60, 10 }, { -60, -10, 60, -10 } } -- open only behind
+	table.insert(w.points, { x = 6, y = 17, z = -6 })
+	table.insert(w.points, { x = -30, y = 3, z = 0 })
+	local civilian = w.civilian(4)
+	w.zombie(-6)
+	w.run(0.6)
+	local goal = w.director:agent(civilian.id).nav.goal
+	expect(goal and goal.y == 17, "runs upstairs instead of past the infected")
 end)
 
 print(`ai.spec: {tests} simulated tests, {World.checks} checks passed`)
