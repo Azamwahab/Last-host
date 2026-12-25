@@ -5,8 +5,8 @@ Current design baseline: v1.2 (25 Dec 2026; skill-pack addition). Status: P1 pos
 |---|---|
 | Active task | P1-CONTROL-01 complete in cloud; stopped for creator review. P2 not authorized |
 | Cloud scope | P0–P2 only, one approved package at a time |
-| Source repository/branch/commit | `Azamwahab/Last-host` (private), branch `claude/kind-darwin-ps9lxv`, source candidate `24bd27e` |
-| Place/build artifacts | `build/LastHost.rbxlx` (SHA-256 `ade654eb82dd251fe76fe6996b8d52ab3c710be025cc8707f3dcda5952c7d2d3`) and Studio test place `build/LastHost-Test.rbxlx` (`50d22bec9113fa10ff20a520e9c3c0ae9966a2b62ee00b097eadacf4407056f2`); ignored by Git, reproducible with `scripts/verify.sh` |
+| Source repository/branch/commit | `Azamwahab/Last-host` (private), branch `claude/kind-darwin-ps9lxv`, source candidate `7998a7b` |
+| Place/build artifacts | `build/LastHost.rbxlx` (SHA-256 `033236c96d0e6640aee658e9677ef1d9e62d706fb569dd0f91e78d87dd199113`) and Studio test place `build/LastHost-Test.rbxlx` (`890aa2ab9c3ad75a0551c2cd06a386e373f5f75ea17dd05c76bb65ba29628d5c`); ignored by Git, reproducible with `scripts/verify.sh` |
 | Accepted implementation baseline | P0 `9ad21f5` and P1 host/possession `60c54d2`, provisionally accepted for cloud work (Studio pending). P1-CONTROL not yet accepted |
 | Studio | Not available in cloud; engine checks pending |
 | Physical device | Redmi Note 12 Pro 4G, no measurements |

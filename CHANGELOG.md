@@ -1,5 +1,5 @@
 # Changelog
-## 2026-12-25 — P1-CONTROL-01 (`24bd27e`)
+## 2026-12-25 — P1-CONTROL-01 (`7998a7b`)
 - Added the client controller, state sync, eligibility queries, Q/touch targeting, camera transition, HUD and movement clips.
 - Fixed: a failed rollback could leave the target's physics owned by the player. Recovery now fails closed and retries up to three times.
 - Disabled default health regeneration and the engine Animate script on host rigs.

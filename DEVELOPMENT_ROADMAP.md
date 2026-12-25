@@ -6,7 +6,7 @@ v1.2. P0–P2 implementation on cloud; no automatic approval. Ten combined packa
 | P0-FOUNDATION-01 | Git/Rojo, minimal config/structure, neutral fixture, docs, build checks | Sonnet / medium | Provisionally accepted `9ad21f5`; Studio pending |
 | P1-HOST-01 | Identity, per-body state, registration and ownership contracts | Opus / high | Implemented with P1-POSSESSION-01 in `f26ce9f`; awaiting review, Studio pending |
 | P1-POSSESSION-01 | Eligibility, range/LOS, atomic transfer, cooldown, stale callbacks/rollback | Opus / high | Implemented in `f26ce9f`; awaiting review, Studio pending |
-| P1-CONTROL-01 | Camera/input/target highlight, mobile selection, R15 controller switching | Sonnet / high | Implemented in `24bd27e`; awaiting review, Studio pending |
+| P1-CONTROL-01 | Camera/input/target highlight, mobile selection, R15 controller switching | Sonnet / high | Implemented in `7998a7b`; awaiting review, Studio pending |
 | P2-COMBAT-01 | Three representative weapons, server ammo/hit/damage, minimal feedback | Sonnet / medium/high | P1 provisional source accepted; no known critical ownership issue |
 | P2-AI-01 | Walker/human AI, distract/retarget, reduced damage, no passive RP | Sonnet / high | Combat accepted; budgeted simulation, state restoration |
 | P2-SURVIVAL-01 | Health/ammo, emergency possession, death/failure and reset rules | Opus / high | Core contracts accepted; bounded emergency logic |

@@ -1,5 +1,5 @@
 # Deferred Roblox Studio verification queue
-S01–S07 are **STUDIO-PENDING** (source `24bd27e`, test place SHA-256 `50d22bec9113…`); S15 applies partly (controls and HUD). S08–S18 are otherwise **NOT IMPLEMENTED / NOT RUN**. As relevant candidate becomes available, change to STUDIO-PENDING, then actual pass/fail/blocked with build/commit, environment, date, evidence and issue. This is a test plan, not evidence.
+S01–S07 are **STUDIO-PENDING** (source `7998a7b`, test place SHA-256 `890aa2ab9c3a…`); S15 applies partly (controls and HUD). S08–S18 are otherwise **NOT IMPLEMENTED / NOT RUN**. As relevant candidate becomes available, change to STUDIO-PENDING, then actual pass/fail/blocked with build/commit, environment, date, evidence and issue. This is a test plan, not evidence.
 
 | ID | Phase | Ordinary Studio / device check | Required observation |
 |---|---|---|---|
@@ -32,7 +32,7 @@ Open `build/LastHost-Test.rbxlx` in Studio on a local copy; do not publish. Keep
 | D1 | Press Play | `server ready`, `client ready`, `[DevTest] ready`, no errors. You are a police officer; notice "Preparing host" may show briefly |
 | D2 | Walk, run, jump, rotate and zoom | Default controls; idle/walk/run/jump/fall animate; camera sits slightly over the right shoulder |
 | D3 | Read the HUD | Lower left: "Police Officer", HP 100 / 100, Infection 0%. Lower right: "Pistol  12". Bottom center: POSSESS [Q]. No default health bar |
-| D4 | Face the soldier, press Q | Cyan outline on eligible visible hosts only; stronger outline and ▼ on the selection; top panel shows class, HP 97/150, infection 12%, Assault Rifle 17 |
+| D4 | Face the soldier, press Q | Cyan outline on eligible visible hosts only; stronger outline and ▼ on the selection; small + at screen center; top panel shows class, HP 97/150, infection 12%, Assault Rifle 17 |
 | D5 | Aim at another eligible host; press C | Selection follows the aim; C cycles and the choice stays |
 | D6 | Do nothing for 3 s; also open and press X | Outlines and panel disappear |
 | D7 | Select the soldier, press Q | Camera glides to the soldier in about 0.6 s with no snap; brief cyan link; HUD changes to Soldier 97/150; button counts down from 6 s |

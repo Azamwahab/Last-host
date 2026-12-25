@@ -1,7 +1,7 @@
 # Current handoff — LAST HOST
 25 Dec 2026 (UTC) · v1.2 · P1-CONTROL-01 candidate, awaiting creator review.
 
-**Candidate:** `Azamwahab/Last-host`, branch `claude/kind-darwin-ps9lxv`, source commit `24bd27e`. Baseline: P1 host/possession at `60c54d2`, provisionally accepted by the creator. `main` untouched.
+**Candidate:** `Azamwahab/Last-host`, branch `claude/kind-darwin-ps9lxv`, source commit `7998a7b`. Baseline: P1 host/possession at `60c54d2`, provisionally accepted by the creator. `main` untouched.
 
 **Contents:** client possession controller, state sync and eligibility queries, assisted targeting (keyboard and touch), camera transition, basic HUD, default R15 movement clips, rollback hardening, health regeneration off. See `TECHNICAL_ARCHITECTURE.md`.
 
