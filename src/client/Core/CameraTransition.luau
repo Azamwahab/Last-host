@@ -60,7 +60,13 @@ function CameraTransition.cancel(self: CameraTransition)
 	self._blendStart = nil
 end
 
-function CameraTransition.update(self: CameraTransition, now: number, targetReady: boolean): Step
+-- blocked: the straight path to the new view passes through solid geometry.
+function CameraTransition.update(
+	self: CameraTransition,
+	now: number,
+	targetReady: boolean,
+	blocked: boolean?
+): Step
 	if self.mode == "idle" then
 		return { action = "none", alpha = 0 }
 	end
@@ -82,7 +88,9 @@ function CameraTransition.update(self: CameraTransition, now: number, targetRead
 	end
 	local started: number = self._blendStart or now
 	self._blendStart = started
-	local progress = if self._duration <= 0 then 1 else math.min(1, (now - started) / self._duration)
+	local progress = if self._duration <= 0 or blocked
+		then 1 -- cut rather than glide through a wall
+		else math.min(1, (now - started) / self._duration)
 	if progress >= 1 then
 		self:cancel()
 		return { action = "finish", alpha = 1 }

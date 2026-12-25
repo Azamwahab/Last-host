@@ -1,6 +1,8 @@
 --!strict
 -- Draws HudModel in the rectangles from Layout. No decisions are made here.
 
+local UserInputService = game:GetService("UserInputService")
+
 local HudModel = require("../Core/HudModel")
 local Layout = require("../Core/Layout")
 
@@ -14,6 +16,10 @@ export type Callbacks = {
 	press: () -> (),
 	cycle: () -> (),
 	cancel: () -> (),
+	fireDown: () -> (),
+	fireUp: () -> (),
+	reload: () -> (),
+	switch: () -> (),
 }
 
 local Hud = {}
@@ -26,18 +32,31 @@ type Card = {
 	bar: Frame,
 	fill: Frame,
 	infection: TextLabel,
+	outline: UIStroke,
 }
+type WeaponCard = {
+	frame: Frame,
+	name: TextLabel,
+	ammo: TextLabel,
+	status: TextLabel,
+	bar: Frame,
+	fill: Frame,
+}
+type Crosshair = { root: Frame, ticks: { Frame }, marker: TextLabel }
 type Fields = {
 	gui: ScreenGui,
 	_host: Card,
 	_target: Card,
-	_equipment: TextLabel,
+	_weapon: WeaponCard,
+	_fire: TextButton,
+	_reload: TextButton,
+	_switch: TextButton,
+	_crosshair: Crosshair,
 	_notice: TextLabel,
 	_possess: TextButton,
 	_cycle: TextButton,
 	_cancel: TextButton,
 	_hint: TextLabel,
-	_reticle: TextLabel,
 }
 export type Hud = typeof(setmetatable({} :: Fields, Hud))
 
@@ -78,7 +97,14 @@ local function card(parent: Instance): Card
 	local fill = Instance.new("Frame")
 	fill.BorderSizePixel = 0
 	fill.Parent = bar
+	-- Shown briefly when the host loses health. No flashing or screen effects.
+	local outline = Instance.new("UIStroke")
+	outline.Color = DANGER
+	outline.Thickness = 2
+	outline.Enabled = false
+	outline.Parent = frame
 	return {
+		outline = outline,
 		frame = frame,
 		title = label(frame, true),
 		health = label(frame, false),
@@ -109,6 +135,84 @@ local function button(parent: Instance, text: string, onActivated: () -> ()): Te
 	return control
 end
 
+local function weaponCard(parent: Instance): WeaponCard
+	local frame = panel(parent)
+	local bar = Instance.new("Frame")
+	bar.BackgroundColor3 = Color3.new(0, 0, 0)
+	bar.BackgroundTransparency = 0.5
+	bar.BorderSizePixel = 0
+	bar.Parent = frame
+	local fill = Instance.new("Frame")
+	fill.BorderSizePixel = 0
+	fill.BackgroundColor3 = AMBER
+	fill.Parent = bar
+	local ammo = label(frame, true)
+	ammo.TextXAlignment = Enum.TextXAlignment.Right
+	return {
+		frame = frame,
+		name = label(frame, false),
+		ammo = ammo,
+		status = label(frame, true),
+		bar = bar,
+		fill = fill,
+	}
+end
+
+-- The crosshair follows the aim point, so it ignores insets and covers the whole screen.
+local function crosshair(parent: Instance): Crosshair
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "LastHostCrosshair"
+	gui.ResetOnSpawn = false
+	gui.DisplayOrder = 5
+	gui.ScreenInsets = Enum.ScreenInsets.None
+	local root = Instance.new("Frame")
+	root.BackgroundTransparency = 1
+	root.Size = UDim2.fromOffset(0, 0)
+	root.Visible = false
+	root.Parent = gui
+	local ticks = {}
+	for index = 1, 4 do
+		local tick = Instance.new("Frame")
+		tick.AnchorPoint = Vector2.new(0.5, 0.5)
+		tick.BorderSizePixel = 1
+		tick.BorderColor3 = Color3.new(0, 0, 0)
+		tick.BackgroundColor3 = NEUTRAL
+		tick.Size = if index <= 2 then UDim2.fromOffset(2, 7) else UDim2.fromOffset(7, 2)
+		tick.Parent = root
+		ticks[index] = tick
+	end
+	local marker = label(root, true)
+	marker.AnchorPoint = Vector2.new(0.5, 0.5)
+	marker.Size = UDim2.fromOffset(120, 24)
+	marker.TextXAlignment = Enum.TextXAlignment.Center
+	marker.TextStrokeTransparency = 0.3
+	marker.Visible = false
+	gui.Parent = parent
+	return { root = root, ticks = ticks, marker = marker }
+end
+
+-- Held buttons must release even if the finger slides off them.
+local function holdButton(parent: Instance, text: string, down: () -> (), up: () -> ()): TextButton
+	local control = button(parent, text, function() end)
+	local held: InputObject? = nil
+	control.InputBegan:Connect(function(input)
+		if
+			input.UserInputType == Enum.UserInputType.Touch
+			or input.UserInputType == Enum.UserInputType.MouseButton1
+		then
+			held = input
+			down()
+		end
+	end)
+	UserInputService.InputEnded:Connect(function(input)
+		if input == held then
+			held = nil
+			up()
+		end
+	end)
+	return control
+end
+
 function Hud.new(parent: Instance, callbacks: Callbacks): Hud
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "LastHostHud"
@@ -116,7 +220,6 @@ function Hud.new(parent: Instance, callbacks: Callbacks): Hud
 	gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 
-	local equipment = label(panel(gui), false)
 	local notice = label(gui, true)
 	notice.BackgroundColor3 = GRAPHITE
 	notice.BackgroundTransparency = 0.2
@@ -127,29 +230,15 @@ function Hud.new(parent: Instance, callbacks: Callbacks): Hud
 	hint.TextXAlignment = Enum.TextXAlignment.Center
 	hint.TextStrokeTransparency = 0.5
 
-	-- Marks the aim point used to rank targets. It ignores insets so that it sits at the
-	-- true centre of the camera view.
-	local aim = Instance.new("ScreenGui")
-	aim.Name = "LastHostReticle"
-	aim.ResetOnSpawn = false
-	aim.ScreenInsets = Enum.ScreenInsets.None
-	local reticle = label(aim, false)
-	reticle.AnchorPoint = Vector2.new(0.5, 0.5)
-	reticle.Position = UDim2.fromScale(0.5, 0.5)
-	reticle.Size = UDim2.fromOffset(20, 20)
-	reticle.TextSize = 20
-	reticle.TextXAlignment = Enum.TextXAlignment.Center
-	reticle.TextStrokeTransparency = 0.5
-	reticle.Text = "+"
-	reticle.Visible = false
-	aim.Parent = parent
-
 	local self = setmetatable({
 		gui = gui,
-		_reticle = reticle,
 		_host = card(gui),
 		_target = card(gui),
-		_equipment = equipment,
+		_weapon = weaponCard(gui),
+		_fire = holdButton(gui, "FIRE", callbacks.fireDown, callbacks.fireUp),
+		_reload = button(gui, "RELOAD", callbacks.reload),
+		_switch = button(gui, "SWAP", callbacks.switch),
+		_crosshair = crosshair(parent),
 		_notice = notice,
 		_possess = button(gui, "POSSESS", callbacks.press),
 		_cycle = button(gui, "NEXT", callbacks.cycle),
@@ -191,9 +280,64 @@ local function drawCard(target: Card, data: HudModel.Panel?, rect: Layout.Rect, 
 	target.infection.TextSize = math.floor(14 * scale)
 end
 
+local function drawWeapon(target: WeaponCard, data: HudModel.Weapon?, rect: Layout.Rect, scale: number)
+	target.frame.Visible = data ~= nil
+	if not data then
+		return
+	end
+	place(target.frame, rect)
+	local function s(value: number): number
+		return math.floor(value * scale)
+	end
+	local pad = s(8)
+	target.name.Position = UDim2.fromOffset(pad, s(4))
+	target.name.Size = UDim2.fromOffset(rect.w - pad * 2, s(18))
+	target.name.TextSize = s(15)
+	target.name.Text = data.name
+	target.ammo.Position = UDim2.fromOffset(pad, s(22))
+	target.ammo.Size = UDim2.fromOffset(rect.w - pad * 2, s(22))
+	target.ammo.TextSize = s(20)
+	target.ammo.TextColor3 = if data.low then DANGER else NEUTRAL
+	target.ammo.Text = data.ammo
+	target.status.Position = UDim2.fromOffset(pad, s(24))
+	target.status.Size = UDim2.fromOffset(math.floor(rect.w * 0.6), s(18))
+	target.status.TextSize = s(13)
+	target.status.TextColor3 = AMBER
+	target.status.Text = data.status
+	target.bar.Visible = data.reloadFraction > 0
+	target.bar.Position = UDim2.fromOffset(pad, s(48))
+	target.bar.Size = UDim2.fromOffset(rect.w - pad * 2, s(4))
+	target.fill.Size = UDim2.fromScale(data.reloadFraction, 1)
+end
+
+local function drawCrosshair(target: Crosshair, model: HudModel.Model, viewportHeight: number)
+	-- Gap matches the weapon's spread at the current field of view.
+	local camera = workspace.CurrentCamera
+	local halfView = math.tan(math.rad(if camera then camera.FieldOfView else 70) / 2)
+	local gap = math.max(6, math.tan(math.rad(model.spreadDegrees)) / halfView * viewportHeight / 2)
+	local offsets = { Vector2.new(0, -gap), Vector2.new(0, gap), Vector2.new(-gap, 0), Vector2.new(gap, 0) }
+	for index, tick in target.ticks do
+		tick.Position = UDim2.fromOffset(offsets[index].X, offsets[index].Y)
+	end
+	-- Shape and text differ for a hit and a kill, not only color.
+	target.marker.Visible = model.marker ~= nil
+	target.marker.Text = if model.marker == "kill" then "✕ DOWN" else "✕"
+	target.marker.TextColor3 = if model.marker == "kill" then AMBER else NEUTRAL
+	target.marker.TextSize = 20
+end
+
+-- Call every frame with the aim point in viewport pixels, or nil to hide the crosshair.
+function Hud.setAim(self: Hud, point: Vector2?)
+	self._crosshair.root.Visible = point ~= nil
+	if point then
+		self._crosshair.root.Position = UDim2.fromOffset(point.X, point.Y)
+	end
+end
+
 function Hud.render(self: Hud, model: HudModel.Model, layout: Layout.Layout, isTouch: boolean)
 	local scale = layout.scale
 	drawCard(self._host, model.host, layout.host, scale, nil)
+	self._host.outline.Enabled = model.hurt
 	drawCard(
 		self._target,
 		model.target,
@@ -201,14 +345,21 @@ function Hud.render(self: Hud, model: HudModel.Model, layout: Layout.Layout, isT
 		scale,
 		if model.target then model.target.equipment else nil
 	)
+	drawWeapon(self._weapon, model.weapon, layout.equipment, scale)
+	drawCrosshair(self._crosshair, model, self.gui.AbsoluteSize.Y)
 
-	local equipmentPanel = self._equipment.Parent :: Frame
-	equipmentPanel.Visible = model.host ~= nil
-	place(equipmentPanel, layout.equipment)
-	self._equipment.Position = UDim2.fromOffset(math.floor(8 * scale), 0)
-	self._equipment.Size = UDim2.new(1, -math.floor(16 * scale), 1, 0)
-	self._equipment.TextSize = math.floor(15 * scale)
-	self._equipment.Text = if model.host then model.host.equipment else ""
+	local armed = isTouch and model.weapon ~= nil
+	local combatButtons: { { any } } = {
+		{ self._fire, layout.fire, armed },
+		{ self._reload, layout.reload, armed },
+		{ self._switch, layout.switch, armed and model.weapon ~= nil and model.weapon.canSwitch },
+	}
+	for _, pair in combatButtons do
+		local control = pair[1] :: TextButton
+		control.Visible = pair[3] :: boolean
+		control.TextSize = math.floor(14 * scale)
+		place(control, pair[2] :: Layout.Rect)
+	end
 
 	self._notice.Visible = model.notice ~= nil
 	place(self._notice, layout.notice)
@@ -229,8 +380,6 @@ function Hud.render(self: Hud, model: HudModel.Model, layout: Layout.Layout, isT
 		control.TextSize = math.floor(14 * scale)
 		place(control, pair[2] :: Layout.Rect)
 	end
-
-	self._reticle.Visible = model.targeting
 
 	self._hint.Visible = model.hint ~= ""
 	self._hint.Text = model.hint

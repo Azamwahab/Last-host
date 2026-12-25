@@ -17,6 +17,10 @@ export type Layout = {
 	possess: Rect,
 	cycle: Rect,
 	cancel: Rect,
+	-- Touch only; empty on desktop.
+	fire: Rect,
+	reload: Rect,
+	switch: Rect,
 }
 
 local Layout = {}
@@ -38,17 +42,24 @@ function Layout.compute(width: number, height: number, touch: boolean): Layout
 	end
 	local margin = s(16)
 
-	local panelW, hostH, equipH = s(240), s(84), s(40)
+	local panelW, hostH, equipH = s(240), s(84), s(56)
 	local targetW, targetH = s(260), s(84)
 	local button = math.max(MIN_TOUCH, s(76))
 	local small = math.max(MIN_TOUCH, s(60))
 
+	local fireSize = math.max(56, s(92))
+
 	local host: Rect, equipment: Rect, possess: Rect, cycle: Rect, cancel: Rect
+	local none = { x = 0, y = 0, w = 0, h = 0 }
+	local fire: Rect, reload: Rect, switch: Rect = none, none, none
 	if touch then
 		host = { x = margin, y = margin, w = panelW, h = hostH }
 		equipment = { x = margin, y = margin + hostH + s(8), w = panelW, h = equipH }
 		local reserved = Layout.reserved(width, height)[2]
-		possess = { x = width - margin - button, y = reserved.y - s(8) - button, w = button, h = button }
+		fire = { x = width - margin - fireSize, y = reserved.y - s(8) - fireSize, w = fireSize, h = fireSize }
+		reload = { x = fire.x - s(10) - small, y = fire.y + (fireSize - small), w = small, h = small }
+		switch = { x = reload.x - s(10) - small, y = reload.y, w = small, h = small }
+		possess = { x = width - margin - button, y = fire.y - s(8) - button, w = button, h = button }
 		cycle = { x = possess.x - s(10) - small, y = possess.y + (button - small), w = small, h = small }
 		cancel = { x = cycle.x - s(10) - small, y = cycle.y, w = small, h = small }
 	else
@@ -78,6 +89,9 @@ function Layout.compute(width: number, height: number, touch: boolean): Layout
 		possess = possess,
 		cycle = cycle,
 		cancel = cancel,
+		fire = fire,
+		reload = reload,
+		switch = switch,
 	}
 end
 

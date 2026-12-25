@@ -5,12 +5,16 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local AIHandoff = require("./Core/AIHandoff")
+local CombatService = require("./Core/CombatService")
 local HostFactory = require("./Engine/HostFactory")
 local HostRegistry = require("./Core/HostRegistry")
 local PossessionService = require("./Core/PossessionService")
 local RobloxBodies = require("./Engine/RobloxBodies")
+local RobloxCombat = require("./Engine/RobloxCombat")
+local Vitals = require("./Core/Vitals")
 
 local shared = ReplicatedStorage:WaitForChild("LastHostShared")
+local CombatProtocol = require(shared:WaitForChild("CombatProtocol"))
 local Config = require(shared:WaitForChild("Config"))
 local PossessionProtocol = require(shared:WaitForChild("PossessionProtocol"))
 
@@ -18,6 +22,7 @@ export type HostOptions = {
 	health: number?,
 	infection: number?,
 	ammo: { [string]: number }?,
+	equipment: { string }?,
 	unavailableReason: string?,
 }
 
@@ -30,6 +35,11 @@ type Fields = {
 	id: string,
 	registry: HostRegistry.HostRegistry,
 	possession: PossessionService.PossessionService,
+	handoff: AIHandoff.AIHandoff,
+	combat: CombatService.CombatService,
+	-- Optional observer for test tools.
+	onDamage: ((report: CombatService.DamageReport) -> ())?,
+	_vitals: Vitals.Vitals,
 	-- Optional observer for test tools.
 	onEvent: ((consciousnessId: string, event: { [string]: any }) -> ())?,
 	_hosts: Folder,
@@ -50,6 +60,9 @@ function GameSession.new(id: string): GameSession
 	local eventRemote = remotes:WaitForChild(PossessionProtocol.eventName) :: RemoteEvent
 	local queryRemote = remotes:WaitForChild(PossessionProtocol.queryName) :: RemoteEvent
 
+	local combatRequest = remotes:WaitForChild(CombatProtocol.requestName) :: RemoteEvent
+	local combatEvent = remotes:WaitForChild(CombatProtocol.eventName) :: RemoteEvent
+
 	local hosts = Instance.new("Folder")
 	hosts.Name = PossessionProtocol.hostsFolderName
 	hosts.Parent = workspace
@@ -58,12 +71,14 @@ function GameSession.new(id: string): GameSession
 	local playerOf: { [string]: Player } = {}
 	local self: GameSession
 
+	local handoff = AIHandoff.new(registry, RobloxBodies.newIdleDriver(), log)
+	local bodyEngine = RobloxBodies.newEngine(registry, function(consciousnessId)
+		return playerOf[consciousnessId]
+	end)
 	local possession = PossessionService.new({
 		registry = registry,
-		handoff = AIHandoff.new(registry, RobloxBodies.newIdleDriver(), log),
-		engine = RobloxBodies.newEngine(registry, function(consciousnessId)
-			return playerOf[consciousnessId]
-		end),
+		handoff = handoff,
+		engine = bodyEngine,
 		settings = Config.possession,
 		isClassPermitted = function(classId)
 			local class = Config.hostClasses[classId]
@@ -82,10 +97,58 @@ function GameSession.new(id: string): GameSession
 		log = log,
 	})
 
+	local vitals = Vitals.new({
+		registry = registry,
+		show = RobloxCombat.showHealth,
+		died = function(bodyId)
+			possession:bodyLost(bodyId, "Dead")
+		end,
+	})
+	local random = Random.new()
+	local combat = CombatService.new({
+		registry = registry,
+		handoff = handoff,
+		vitals = vitals,
+		engine = RobloxCombat.newEngine(
+			registry,
+			bodyEngine,
+			PossessionProtocol.bodyIdAttribute,
+			Config.combat.shotHeight
+		),
+		settings = Config.combat,
+		weapons = Config.weapons,
+		classOf = function(classId)
+			return Config.hostClasses[classId] :: any
+		end,
+		control = function(consciousnessId)
+			return possession:control(consciousnessId)
+		end,
+		now = os.clock,
+		random = function()
+			return random:NextNumber()
+		end,
+		emit = function(consciousnessId, event)
+			local player = playerOf[consciousnessId]
+			if player then
+				combatEvent:FireClient(player, event)
+			end
+		end,
+		onDamage = function(report)
+			if self.onDamage then
+				self.onDamage(report)
+			end
+		end,
+		log = log,
+	})
+
 	self = setmetatable({
 		id = id,
 		registry = registry,
 		possession = possession,
+		handoff = handoff,
+		combat = combat,
+		onDamage = nil,
+		_vitals = vitals,
 		onEvent = nil,
 		_hosts = hosts,
 		_playerOf = playerOf,
@@ -113,6 +176,21 @@ function GameSession.new(id: string): GameSession
 			end
 		end)
 	)
+	table.insert(
+		self._connections,
+		combatRequest.OnServerEvent:Connect(function(player: Player, payload: any)
+			local consciousnessId = self._consciousnessOf[player]
+			if consciousnessId then
+				combat:request(consciousnessId, payload)
+			end
+		end)
+	)
+	task.spawn(function()
+		while not self._closed do
+			task.wait(Config.combat.updateInterval)
+			combat:update()
+		end
+	end)
 	task.spawn(function()
 		while not self._closed do
 			task.wait(RECONCILE_INTERVAL)
@@ -142,6 +220,15 @@ function GameSession.spawnHost(
 		model:Destroy()
 		return nil
 	end
+	local equipment = settings.equipment or class.equipment
+	local ammo, reserve = {}, {}
+	for _, weaponId in equipment do
+		local weapon = Config.weapons[weaponId]
+		ammo[weaponId] = if settings.ammo and settings.ammo[weaponId]
+			then settings.ammo[weaponId]
+			else weapon.magazine
+		reserve[weaponId] = weapon.reserve
+	end
 	local body, err = self.possession:addBody({
 		classId = classId,
 		handle = model,
@@ -149,8 +236,9 @@ function GameSession.spawnHost(
 			health = health,
 			maxHealth = class.maxHealth,
 			infection = settings.infection or 0,
-			ammo = settings.ammo or class.ammo,
-			equipment = class.equipment,
+			ammo = ammo,
+			reserve = reserve,
+			equipment = equipment,
 		},
 		unavailableReason = settings.unavailableReason,
 	})
@@ -161,6 +249,8 @@ function GameSession.spawnHost(
 	end
 	model:SetAttribute(PossessionProtocol.bodyIdAttribute, body.id)
 
+	RobloxCombat.showWeapon(body)
+
 	-- Without an explicit owner, a nearby client could be given an AI body's physics.
 	local root = model:FindFirstChild("HumanoidRootPart") :: BasePart
 	if root:CanSetNetworkOwnership() then
@@ -169,7 +259,7 @@ function GameSession.spawnHost(
 
 	local humanoid = model:FindFirstChildOfClass("Humanoid") :: Humanoid
 	humanoid.HealthChanged:Connect(function(newHealth)
-		self.registry:setHealth(body.id, newHealth)
+		self._vitals:observe(body.id, newHealth)
 	end)
 	humanoid.Died:Connect(function()
 		self.possession:bodyLost(body.id, "Dead")
@@ -211,6 +301,7 @@ function GameSession.removePlayer(self: GameSession, player: Player)
 		self._consciousnessOf[player] = nil
 		self._playerOf[consciousnessId] = nil
 		self.possession:removeConsciousness(consciousnessId)
+		self.combat:forget(consciousnessId)
 	end
 end
 

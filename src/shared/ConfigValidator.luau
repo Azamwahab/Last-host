@@ -72,6 +72,36 @@ function ConfigValidator.validate(config: any): { string }
 		end
 	end
 
+	local weapons = config.weapons
+	if type(weapons) ~= "table" then
+		table.insert(errors, "weapons must be a table")
+	else
+		for name, weapon in weapons do
+			for _, key in { "magazine", "reserve", "damage", "pellets", "fireInterval", "reloadTime", "range" } do
+				check(isPositive(weapon[key]), `weapons.{name}.{key} must be a positive number`)
+			end
+			check(type(weapon.automatic) == "boolean", `weapons.{name}.automatic must be a boolean`)
+		end
+	end
+
+	local combat = config.combat
+	if type(combat) ~= "table" then
+		table.insert(errors, "combat must be a table")
+	else
+		for _, key in
+			{ "playerHumanToInfected", "infectedToPlayerHuman", "aiHumanToInfected", "infectedToAiHuman" }
+		do
+			local value = combat[key]
+			check(
+				type(value) == "number" and value >= 0 and value <= 1,
+				`combat.{key} must be between 0 and 1`
+			)
+		end
+		for _, key in { "requestBurst", "requestsPerSecond", "updateInterval", "maxAimDistance" } do
+			check(isPositive(combat[key]), `combat.{key} must be a positive number`)
+		end
+	end
+
 	local classes = config.hostClasses
 	if type(classes) ~= "table" then
 		table.insert(errors, "hostClasses must be a table")
@@ -80,6 +110,16 @@ function ConfigValidator.validate(config: any): { string }
 		for name, class in classes do
 			check(isPositive(class.maxHealth), `hostClasses.{name}.maxHealth must be a positive number`)
 			check(type(class.possessable) == "boolean", `hostClasses.{name}.possessable must be a boolean`)
+			check(
+				class.faction == "Human" or class.faction == "Infected",
+				`hostClasses.{name}.faction must be Human or Infected`
+			)
+			for _, item in class.equipment or {} do
+				check(
+					type(config.weapons) == "table" and config.weapons[item] ~= nil,
+					`hostClasses.{name} has unknown equipment {item}`
+				)
+			end
 		end
 	end
 

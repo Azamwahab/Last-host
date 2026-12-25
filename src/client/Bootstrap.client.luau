@@ -1,14 +1,17 @@
 --!strict
--- Persistent possession controller: connects the pure client logic to Roblox.
+-- Persistent client controller: connects the pure possession and combat logic to Roblox.
 
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterGui = game:GetService("StarterGui")
+local UserInputService = game:GetService("UserInputService")
 
 local CameraController = require("./View/CameraController")
 local CameraTransition = require("./Core/CameraTransition")
+local CombatClient = require("./Core/CombatClient")
+local CombatEffects = require("./View/CombatEffects")
 local ControllerHandle = require("./ControllerHandle")
 local Highlights = require("./View/Highlights")
 local Hud = require("./View/Hud")
@@ -20,10 +23,13 @@ local PossessionClient = require("./Core/PossessionClient")
 local Targeting = require("./Core/Targeting")
 
 local shared = ReplicatedStorage:WaitForChild("LastHostShared")
+local CombatProtocol = require(shared:WaitForChild("CombatProtocol"))
 local Config = require(shared:WaitForChild("Config"))
 local Protocol = require(shared:WaitForChild("PossessionProtocol"))
 
 local TICK = 0.1
+local AIM_RANGE = 1000
+local FACE_SECONDS = 0.6 -- the host keeps facing the aim this long after a shot
 
 if ControllerHandle.controller then
 	return
@@ -34,6 +40,8 @@ local remotes = ReplicatedStorage:WaitForChild(Protocol.folderName)
 local requestRemote = remotes:WaitForChild(Protocol.requestName) :: RemoteEvent
 local queryRemote = remotes:WaitForChild(Protocol.queryName) :: RemoteEvent
 local eventRemote = remotes:WaitForChild(Protocol.eventName) :: RemoteEvent
+local combatRequest = remotes:WaitForChild(CombatProtocol.requestName) :: RemoteEvent
+local combatEvent = remotes:WaitForChild(CombatProtocol.eventName) :: RemoteEvent
 
 local function hostsFolder(): Instance?
 	return workspace:FindFirstChild(Protocol.hostsFolderName)
@@ -89,8 +97,118 @@ controller = PossessionClient.new({
 })
 ControllerHandle.controller = controller
 
+local function controlledModel(): Model?
+	local body = controller.state.body
+	local character = player.Character
+	if body and character and character:GetAttribute(Protocol.bodyIdAttribute) == body.bodyId then
+		return character
+	end
+	return nil
+end
+
+local combat: CombatClient.CombatClient
+local effects = CombatEffects.new(function()
+	return cameraController:isIdle()
+end)
+local faceUntil = 0
+
+combat = CombatClient.new({
+	settings = Config.combat,
+	weapons = Config.weapons :: any,
+	now = os.clock,
+	send = function(payload)
+		combatRequest:FireServer(payload)
+	end,
+	notify = function(notification)
+		if notification.kind == "shot" then
+			local weapon = Config.weapons[notification.weapon]
+			faceUntil = os.clock() + FACE_SECONDS
+			effects:shot(controlledModel(), weapon.recoil, GuiService.ReducedMotionEnabled)
+		elseif notification.kind == "result" then
+			effects:result(controlledModel(), notification.shots)
+		elseif notification.kind == "resync" then
+			controller:requestSync()
+		end
+	end,
+})
+
+-- Combat follows confirmed control, and yields all input to possession while it is busy.
+local function syncCombat()
+	local state = controller.state
+	combat:sync(state.sessionId, state.body)
+	combat:setSuppressed(
+		state.phase ~= "Active"
+			or state.pending ~= nil
+			or state.targeting.open
+			or controlledModel() == nil
+	)
+end
+
+-- The pointer on desktop (the centre when Roblox locks it), the screen centre on touch.
+local function screenAim(): Vector2
+	local camera = workspace.CurrentCamera
+	if isTouch and camera then
+		return camera.ViewportSize / 2
+	end
+	return UserInputService:GetMouseLocation()
+end
+
+local function aimRay(): Ray?
+	local camera = workspace.CurrentCamera
+	if not camera then
+		return nil
+	end
+	local point = screenAim()
+	return camera:ViewportPointToRay(point.X, point.Y)
+end
+
+-- World point under the crosshair. The server decides what a shot toward it hits.
+local function aimPoint(): CombatClient.Vec?
+	local ray = aimRay()
+	if not ray then
+		return nil
+	end
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local origin = ray.Origin
+	if root and root:IsA("BasePart") then
+		-- Start level with the host, so scenery behind it cannot become the target.
+		origin += ray.Direction * math.max(0, (root.Position - origin):Dot(ray.Direction))
+	end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = if character then { character } else {}
+	local result = workspace:Raycast(origin, ray.Direction * AIM_RANGE, params)
+	local hit = if result then result.Position else origin + ray.Direction * AIM_RANGE
+	return { x = hit.X, y = hit.Y, z = hit.Z }
+end
+
+local turned: Humanoid? = nil
+-- Turns the controlled host toward the aim while it is shooting.
+local function faceAim(model: Model?)
+	local humanoid = model and model:FindFirstChildOfClass("Humanoid")
+	local root = model and model:FindFirstChild("HumanoidRootPart")
+	local facing = humanoid ~= nil
+		and humanoid.Health > 0
+		and (combat.state.trigger or os.clock() < faceUntil)
+	if turned and (turned ~= humanoid or not facing) then
+		turned.AutoRotate = true
+		turned = nil
+	end
+	local ray = aimRay()
+	if facing and humanoid and root and root:IsA("BasePart") and ray then
+		local flat = Vector3.new(ray.Direction.X, 0, ray.Direction.Z)
+		if flat.Magnitude > 0.1 then
+			humanoid.AutoRotate = false
+			turned = humanoid
+			root.CFrame = CFrame.lookAt(root.Position, root.Position + flat)
+		end
+	end
+end
+
 local function press()
 	controller:press()
+	syncCombat()
 	render()
 end
 local function cycle()
@@ -102,16 +220,33 @@ local function cancel()
 	render()
 end
 
-hud = Hud.new(player:WaitForChild("PlayerGui"), { press = press, cycle = cycle, cancel = cancel })
-
-local function controlledModel(): Model?
-	local body = controller.state.body
-	local character = player.Character
-	if body and character and character:GetAttribute(Protocol.bodyIdAttribute) == body.bodyId then
-		return character
-	end
-	return nil
+local function fireDown()
+	syncCombat()
+	combat:triggerDown()
 end
+local function fireUp()
+	combat:triggerUp()
+end
+local function reload()
+	syncCombat()
+	combat:reload()
+	render()
+end
+local function switch()
+	syncCombat()
+	combat:switchWeapon()
+	render()
+end
+
+hud = Hud.new(player:WaitForChild("PlayerGui"), {
+	press = press,
+	cycle = cycle,
+	cancel = cancel,
+	fireDown = fireDown,
+	fireUp = fireUp,
+	reload = reload,
+	switch = switch,
+})
 
 -- Only the server-approved targets are tested, and only while targeting is open.
 local function updateCandidates()
@@ -125,6 +260,8 @@ local function updateCandidates()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = { hosts }
 	local eye = camera.CFrame.Position
+	local ray = aimRay()
+	local aimed = if ray then ray.Direction else camera.CFrame.LookVector
 
 	local candidates: { Targeting.Candidate } = {}
 	for bodyId in targeting.targets do
@@ -141,7 +278,7 @@ local function updateCandidates()
 			local offset = torso.Position - eye
 			table.insert(candidates, {
 				id = bodyId,
-				angle = math.acos(math.clamp(camera.CFrame.LookVector:Dot(offset.Unit), -1, 1)),
+				angle = math.acos(math.clamp(aimed:Dot(offset.Unit), -1, 1)),
 				distance = offset.Magnitude,
 				visible = visible,
 			})
@@ -152,14 +289,8 @@ end
 
 function render()
 	local state = controller.state
-	local model = controlledModel()
-	local humanoid = model and model:FindFirstChildOfClass("Humanoid")
-	local view = HudModel.build(
-		state,
-		controller:cooldownRemaining(),
-		if humanoid then humanoid.Health else nil,
-		isTouch
-	)
+	local view =
+		HudModel.build(state, controller:cooldownRemaining(), combat:display(), isTouch)
 	local size = hud.gui.AbsoluteSize
 	hud:render(view, Layout.compute(size.X, size.Y, isTouch), isTouch)
 
@@ -176,12 +307,21 @@ end
 
 eventRemote.OnClientEvent:Connect(function(event: any)
 	controller:handle(event)
+	syncCombat()
+	render()
+end)
+combatEvent.OnClientEvent:Connect(function(event: any)
+	combat:handle(event)
 	render()
 end)
 Input.connect({
 	press = press,
 	cycle = cycle,
 	cancel = cancel,
+	fireDown = fireDown,
+	fireUp = fireUp,
+	reload = reload,
+	switch = switch,
 	deviceChanged = function(touch)
 		isTouch = touch
 		render()
@@ -200,7 +340,23 @@ pcall(function()
 end)
 
 local elapsed = 0
+local iconHidden = false
 RunService.Heartbeat:Connect(function(delta)
+	syncCombat()
+	combat:update(aimPoint)
+	faceAim(controlledModel())
+
+	local display = combat:display()
+	local aiming = controlledModel() ~= nil
+		and (controller.state.targeting.open or (display ~= nil and display.weapon ~= nil))
+	hud:setAim(if aiming then screenAim() else nil)
+	-- On desktop the crosshair is the pointer. Restore the icon when there is no crosshair.
+	local hide = aiming and not isTouch
+	if hide ~= iconHidden then
+		iconHidden = hide
+		UserInputService.MouseIconEnabled = not hide
+	end
+
 	elapsed += delta
 	if elapsed < TICK then
 		return

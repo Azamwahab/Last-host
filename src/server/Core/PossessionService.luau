@@ -72,6 +72,11 @@ export type BodySummary = {
 	infection: number,
 	equipment: { string },
 	ammo: { [string]: number },
+	reserve: { [string]: number },
+	equipped: string?,
+	reloadRemaining: number?,
+	generation: number, -- combat requests must name the current control period
+	version: number,
 }
 
 export type Result = {
@@ -136,7 +141,8 @@ local function cooldownRemaining(self: PossessionService, who: Consciousness): n
 	return math.max(0, who.cooldownEndsAt - self._deps.now())
 end
 
-local function summarize(body: Body): BodySummary
+local function summarize(self: PossessionService, body: Body): BodySummary
+	local reload = body.state.reload
 	return {
 		bodyId = body.id,
 		classId = body.classId,
@@ -145,6 +151,13 @@ local function summarize(body: Body): BodySummary
 		infection = body.state.infection,
 		equipment = table.clone(body.state.equipment),
 		ammo = table.clone(body.state.ammo),
+		reserve = table.clone(body.state.reserve),
+		equipped = body.state.equipped,
+		reloadRemaining = if reload and reload.generation == body.generation
+			then math.max(0, reload.endsAt - self._deps.now())
+			else nil,
+		generation = body.generation,
+		version = body.state.version,
 	}
 end
 
@@ -155,7 +168,7 @@ local function send(self: PossessionService, who: Consciousness, event: { [strin
 	event.revision = who.revision
 	event.phase = who.phase
 	event.bodyId = if body then body.id else nil
-	event.body = if body then summarize(body) else nil
+	event.body = if body then summarize(self, body) else nil
 	event.cooldownRemaining = cooldownRemaining(self, who)
 	local ok, err = pcall(self._deps.emit, who.id, event)
 	if not ok then
@@ -210,6 +223,18 @@ local function loseControl(self: PossessionService, who: Consciousness, phase: C
 	clearPending(self, who)
 	who.phase = phase
 	emit(self, who, { type = "ControlLost", code = reason })
+end
+
+-- What other services may know about a consciousness. Nil once it has left.
+function PossessionService.control(
+	self: PossessionService,
+	consciousnessId: string
+): { sessionId: string, phase: string, transferPending: boolean }?
+	local who = self._consciousnesses[consciousnessId]
+	if self._closed or not who then
+		return nil
+	end
+	return { sessionId = who.sessionId, phase = who.phase, transferPending = who.pendingTransferId ~= nil }
 end
 
 -- Bodies -----------------------------------------------------------------------------
@@ -636,7 +661,7 @@ function PossessionService.query(self: PossessionService, consciousnessId: strin
 	else
 		for _, body in self._deps.registry:all() do
 			if body ~= source and not validate(self, who, source, body) then
-				table.insert(targets, summarize(body))
+				table.insert(targets, summarize(self, body))
 			end
 		end
 	end

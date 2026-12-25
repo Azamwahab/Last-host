@@ -1,6 +1,7 @@
 --!strict
 -- Turns client state into the text the HUD shows. Pure logic.
 
+local CombatClient = require("./CombatClient")
 local PossessionClient = require("./PossessionClient")
 
 export type Panel = {
@@ -12,8 +13,21 @@ export type Panel = {
 	equipment: string,
 }
 
+export type Weapon = {
+	name: string,
+	ammo: string,
+	status: string,
+	reloadFraction: number,
+	low: boolean,
+	canSwitch: boolean,
+}
+
 export type Model = {
 	host: Panel?,
+	weapon: Weapon?,
+	hurt: boolean,
+	marker: ("hit" | "kill")?,
+	spreadDegrees: number,
 	target: Panel?,
 	possess: { state: "ready" | "cooldown" | "selecting" | "transferring" | "unavailable", label: string },
 	notice: string?,
@@ -34,6 +48,7 @@ local CLASS_NAMES: { [string]: string } = {
 local ITEM_NAMES: { [string]: string } = {
 	Pistol = "Pistol",
 	AssaultRifle = "Assault Rifle",
+	Shotgun = "Shotgun",
 }
 
 local MESSAGES: { [string]: string } = {
@@ -55,10 +70,36 @@ local MESSAGES: { [string]: string } = {
 	Removed = "Host lost",
 	SourceLost = "Host lost",
 	RollbackFailed = "Link unstable, recovering",
+	Empty = "Magazine empty",
+	NoReserve = "No ammunition left",
+	InvalidAim = "Cannot fire there",
+	Unavailable = "Weapon unavailable",
 }
 
 function HudModel.message(code: string): string
 	return MESSAGES[code] or "Possession unavailable"
+end
+
+local function weaponPanel(display: CombatClient.Display): Weapon?
+	local id = display.weapon
+	if not id then
+		return nil
+	end
+	local reloading = display.reloadRemaining
+	local status = ""
+	if reloading then
+		status = string.format("RELOADING %.1fs", reloading)
+	elseif display.magazine == 0 then
+		status = if display.reserve > 0 then "RELOAD" else "NO AMMO"
+	end
+	return {
+		name = ITEM_NAMES[id] or id,
+		ammo = `{display.magazine} / {display.reserve}`,
+		status = status,
+		reloadFraction = display.reloadFraction,
+		low = display.magazine == 0,
+		canSwitch = display.canSwitch,
+	}
 end
 
 local function panel(summary: PossessionClient.Summary, health: number): Panel
@@ -79,11 +120,11 @@ local function panel(summary: PossessionClient.Summary, health: number): Panel
 	}
 end
 
--- liveHealth is the replicated Humanoid health of the controlled rig, when available.
+-- combat carries the newest server values for the controlled body.
 function HudModel.build(
 	state: PossessionClient.State,
 	cooldown: number,
-	liveHealth: number?,
+	combat: CombatClient.Display?,
 	isTouch: boolean
 ): Model
 	local possess: any
@@ -99,7 +140,9 @@ function HudModel.build(
 		possess = { state = "ready", label = "POSSESS" }
 	end
 
-	local host = if state.body then panel(state.body, liveHealth or state.body.health) else nil
+	local host = if state.body
+		then panel(state.body, if combat then combat.health else state.body.health)
+		else nil
 	local selected = state.targeting.selectedId
 	local summary = if selected then state.targeting.targets[selected] else nil
 
@@ -108,6 +151,10 @@ function HudModel.build(
 		notice = notice or "Control lost. Restart the session if it does not return."
 	elseif state.phase == "Disembodied" then
 		notice = notice or "Preparing host"
+	end
+
+	if combat and combat.notice then
+		notice = notice or HudModel.message(combat.notice)
 	end
 
 	local hint = ""
@@ -122,6 +169,10 @@ function HudModel.build(
 
 	return {
 		host = host,
+		weapon = if combat and host then weaponPanel(combat) else nil,
+		hurt = combat ~= nil and combat.hurt,
+		marker = if combat then combat.marker else nil,
+		spreadDegrees = if combat then combat.spreadDegrees else 0,
 		target = if summary then panel(summary, summary.health) else nil,
 		possess = possess,
 		notice = notice,

@@ -1,6 +1,8 @@
 --!strict
--- Keyboard bindings and input-device detection. Movement and camera stay on Roblox defaults.
+-- Keyboard and mouse bindings and input-device detection. Movement and camera stay on
+-- Roblox defaults. Touch buttons belong to the HUD.
 
+local GuiService = game:GetService("GuiService")
 local UserInputService = game:GetService("UserInputService")
 
 local Input = {}
@@ -9,6 +11,10 @@ export type Handlers = {
 	press: () -> (),
 	cycle: () -> (),
 	cancel: () -> (),
+	fireDown: () -> (),
+	fireUp: () -> (),
+	reload: () -> (),
+	switch: () -> (),
 	deviceChanged: (isTouch: boolean) -> (),
 }
 
@@ -36,15 +42,34 @@ function Input.connect(handlers: Handlers)
 
 	UserInputService.InputBegan:Connect(function(input, processed)
 		if processed then
-			return
+			return -- the click or key belonged to a button, the chat box or the menu
 		end
-		if input.KeyCode == Enum.KeyCode.Q then
+		if input.UserInputType == Enum.UserInputType.MouseButton1 then
+			handlers.fireDown()
+		elseif input.KeyCode == Enum.KeyCode.R then
+			handlers.reload()
+		elseif input.KeyCode == Enum.KeyCode.V then
+			handlers.switch()
+		elseif input.KeyCode == Enum.KeyCode.Q then
 			handlers.press()
 		elseif input.KeyCode == Enum.KeyCode.C then
 			handlers.cycle()
 		elseif input.KeyCode == Enum.KeyCode.X then
 			handlers.cancel()
 		end
+	end)
+
+	-- Releasing must work wherever the pointer is, or automatic fire could stick.
+	UserInputService.InputEnded:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 then
+			handlers.fireUp()
+		end
+	end)
+	UserInputService.WindowFocusReleased:Connect(function()
+		handlers.fireUp()
+	end)
+	GuiService.MenuOpened:Connect(function()
+		handlers.fireUp()
 	end)
 end
 

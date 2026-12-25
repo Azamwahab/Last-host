@@ -360,6 +360,12 @@ test("camera transition lifecycle", function()
 	camera:blendTo("C", 0, false)
 	camera:update(0, true)
 	equal(camera:update(0.1, false).action, "abort", "rig lost mid-way")
+	camera:blendTo("C", 0, false)
+	equal(camera:update(0, false, true).action, "hold", "still waits for the rig")
+	equal(camera:update(0.1, true, true).action, "finish", "cuts instead of passing through a wall")
+	camera:blendTo("C", 0, false)
+	equal(camera:update(0, true, false).action, "blend", "clear path blends")
+	equal(camera:update(0.1, true, true).action, "finish", "cuts if the path becomes blocked")
 	camera:blendTo("C", 0, true)
 	equal(camera:update(0, true).action, "finish", "reduced motion is instant")
 	camera:hold(0)
@@ -398,7 +404,10 @@ test("HUD text", function()
 	equal(view.host.infection, "Infection 12%", "infection")
 	equal(view.host.equipment, "Assault Rifle  17", "equipment and ammo")
 	equal(view.possess.state, "ready", "ready")
-	equal(HudModel.build(client.state, 0, 20, false).host.critical, true, "live health, critical")
+	local live: any = { health = 20, magazine = 0, reserve = 9, reloadFraction = 0, canSwitch = false, weapon = "Pistol", hurt = true, spreadDegrees = 1 }
+	local hurt = HudModel.build(client.state, 0, live, false)
+	expect(hurt.host.critical and hurt.hurt, "live health, critical")
+	expect(hurt.weapon.ammo == "0 / 9" and hurt.weapon.status == "RELOAD", "weapon panel")
 	equal(model(true).hint, "", "no key hints on touch")
 	client:handle(rig.event("TransferCommitted", 2, "B", { cooldownRemaining = 6 }))
 	equal(model().possess.label, "6.0s", "cooldown")
@@ -419,12 +428,19 @@ test("HUD layout keeps clear of itself and the default touch controls", function
 	local function overlap(a: any, b: any): boolean
 		return a.x < b.x + b.w and b.x < a.x + a.w and a.y < b.y + b.h and b.y < a.y + a.h
 	end
-	local names = { "host", "equipment", "target", "notice", "possess", "cycle", "cancel" }
+	local desktopNames = { "host", "equipment", "target", "notice", "possess", "cycle", "cancel" }
+	local touchNames = table.clone(desktopNames)
+	for _, name in { "fire", "reload", "switch" } do
+		table.insert(touchNames, name)
+	end
 	for _, size in { { 640, 360 }, { 720, 400 }, { 844, 390 }, { 1280, 720 }, { 1920, 1080 } } do
 		for _, touch in { true, false } do
 			local layout: any = Layout.compute(size[1], size[2], touch)
 			local label = `{size[1]}x{size[2]} {if touch then "touch" else "desktop"}`
+			local names = if touch then touchNames else desktopNames
+			local centre = { x = size[1] / 2 - 12, y = size[2] / 2 - 12, w = 24, h = 24 }
 			for i, name in names do
+				expect(not overlap(layout[name], centre), `{label}: {name} clear of the crosshair`)
 				local rect = layout[name]
 				expect(
 					rect.x >= 0 and rect.y >= 0 and rect.x + rect.w <= size[1] and rect.y + rect.h <= size[2],
@@ -440,6 +456,9 @@ test("HUD layout keeps clear of itself and the default touch controls", function
 				end
 			end
 			expect(layout.possess.w >= 48 and layout.cycle.w >= 48 and layout.cancel.w >= 48, `{label}: touch size`)
+			if touch then
+				expect(layout.fire.w >= 56 and layout.reload.w >= 48 and layout.switch.w >= 48, `{label}: fire size`)
+			end
 		end
 	end
 end)

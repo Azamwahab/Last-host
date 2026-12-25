@@ -12,12 +12,29 @@ export type Controller =
 	| { kind: "AI" }
 	| { kind: "Unavailable", reason: string }
 
+export type Reload = { weapon: string, endsAt: number, generation: number }
+
 export type BodyState = {
+	health: number,
+	maxHealth: number,
+	infection: number,
+	equipment: { string },
+	equipped: string?,
+	ammo: { [string]: number }, -- rounds in each weapon's magazine
+	reserve: { [string]: number },
+	reload: Reload?,
+	nextFireAt: number, -- cadence belongs to the body, so switching cannot bypass it
+	version: number, -- raised on every change a client should see
+}
+
+export type StateSpec = {
 	health: number,
 	maxHealth: number,
 	infection: number,
 	ammo: { [string]: number },
 	equipment: { string },
+	equipped: string?,
+	reserve: { [string]: number }?,
 }
 
 export type Body = {
@@ -33,7 +50,7 @@ export type Body = {
 export type BodySpec = {
 	classId: string,
 	handle: any,
-	state: BodyState,
+	state: StateSpec,
 	unavailableReason: string?,
 }
 
@@ -63,14 +80,27 @@ local function isNumberIn(value: any, low: number, high: number): boolean
 	return type(value) == "number" and value >= low and value <= high
 end
 
-local function isValidState(state: any): boolean
-	if type(state) ~= "table" or type(state.ammo) ~= "table" or type(state.equipment) ~= "table" then
+local function areCounts(counts: any): boolean
+	if type(counts) ~= "table" then
 		return false
 	end
-	for _, count in state.ammo do
+	for _, count in counts do
 		if not isNumberIn(count, 0, 1e6) or count % 1 ~= 0 then
 			return false
 		end
+	end
+	return true
+end
+
+local function isValidState(state: any): boolean
+	if type(state) ~= "table" or not areCounts(state.ammo) or type(state.equipment) ~= "table" then
+		return false
+	end
+	if state.reserve ~= nil and not areCounts(state.reserve) then
+		return false
+	end
+	if state.equipped ~= nil and not table.find(state.equipment, state.equipped) then
+		return false
 	end
 	return isNumberIn(state.maxHealth, 1, 1e6)
 		and isNumberIn(state.health, 0, state.maxHealth)
@@ -124,6 +154,11 @@ function HostRegistry.register(self: HostRegistry, spec: BodySpec): (Body?, stri
 			infection = spec.state.infection,
 			ammo = table.clone(spec.state.ammo),
 			equipment = table.clone(spec.state.equipment),
+			equipped = spec.state.equipped or spec.state.equipment[1],
+			reserve = table.clone(spec.state.reserve or {}),
+			reload = nil,
+			nextFireAt = 0,
+			version = 1,
 		},
 		controller = if spec.unavailableReason
 			then { kind = "Unavailable", reason = spec.unavailableReason }
@@ -219,6 +254,7 @@ function HostRegistry.setHealth(self: HostRegistry, bodyId: string, health: numb
 	local body = self._bodies[bodyId]
 	if body and health == health then
 		body.state.health = math.clamp(health, 0, body.state.maxHealth)
+		body.state.version += 1
 	end
 end
 

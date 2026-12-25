@@ -18,6 +18,7 @@ CameraController.__index = CameraController
 
 local BINDING = "LastHostCameraTransition"
 local EYE_HEIGHT = Vector3.new(0, 1.5, 0)
+local WALL_GAP = 0.5
 
 type Fields = {
 	_transition: CameraTransition.CameraTransition,
@@ -85,6 +86,15 @@ local function restore(self: CameraController)
 	self:subject(Players.LocalPlayer.Character)
 end
 
+-- First solid thing between two points, ignoring host rigs.
+local function obstruction(from: Vector3, to: Vector3, hosts: Instance?): RaycastResult?
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = if hosts then { hosts } else {}
+	params.RespectCanCollide = true
+	return workspace:Raycast(from, to - from, params)
+end
+
 local function step(self: CameraController)
 	local targetId = self._transition.targetId
 	local model = if targetId then self._findModel(targetId) else nil
@@ -92,15 +102,25 @@ local function step(self: CameraController)
 	-- Wait for both the rig and the Character property to replicate.
 	local ready = humanoid ~= nil and root ~= nil and Players.LocalPlayer.Character == model
 
-	local result = self._transition:update(os.clock(), ready)
+	local destination: CFrame? = nil
+	local blocked = false
+	if ready and root and model then
+		local look = self._from.LookVector
+		local focus = root.Position + EYE_HEIGHT + self._from.RightVector * self._settings.shoulderOffset
+		local position = focus - look * self._zoom
+		local wall = obstruction(focus, position, model.Parent)
+		if wall then
+			position = wall.Position + wall.Normal * WALL_GAP
+		end
+		destination = CFrame.lookAt(position, focus)
+		blocked = obstruction(self._from.Position, position, model.Parent) ~= nil
+	end
+	local result = self._transition:update(os.clock(), ready, blocked)
 	local view = camera()
 	if result.action == "hold" then
 		view.CameraType = Enum.CameraType.Scriptable
 		view.CFrame = self._from
-	elseif (result.action == "blend" or result.action == "finish") and root then
-		local look = self._from.LookVector
-		local focus = root.Position + EYE_HEIGHT + self._from.RightVector * self._settings.shoulderOffset
-		local destination = CFrame.lookAt(focus - look * self._zoom, focus)
+	elseif (result.action == "blend" or result.action == "finish") and destination then
 		view.CameraType = Enum.CameraType.Scriptable
 		view.CFrame = self._from:Lerp(destination, result.alpha)
 	end

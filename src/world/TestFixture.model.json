@@ -619,6 +619,45 @@
 						"CastShadow": false,
 						"Transparency": 0.5
 					}
+				},
+				{
+					"name": "Zombie_Near",
+					"className": "Part",
+					"properties": {
+						"Anchored": true,
+						"Size": [
+							2,
+							1,
+							2
+						],
+						"CFrame": [
+							-4,
+							3,
+							21,
+							1,
+							0,
+							0,
+							0,
+							1,
+							0,
+							0,
+							0,
+							1
+						],
+						"Color": [
+							0.8,
+							0.3,
+							0.25
+						],
+						"Material": "SmoothPlastic",
+						"TopSurface": "Smooth",
+						"BottomSurface": "Smooth",
+						"CanCollide": false,
+						"CanQuery": false,
+						"CanTouch": false,
+						"CastShadow": false,
+						"Transparency": 0.5
+					}
 				}
 			]
 		}

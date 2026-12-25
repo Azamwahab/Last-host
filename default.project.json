@@ -16,6 +16,12 @@
 				},
 				"QueryPossession": {
 					"$className": "RemoteEvent"
+				},
+				"RequestCombat": {
+					"$className": "RemoteEvent"
+				},
+				"CombatEvent": {
+					"$className": "RemoteEvent"
 				}
 			}
 		},

@@ -2,7 +2,7 @@
 --[[
 	Studio-only keyboard shortcuts for the test bench. New requests go through the client's
 	own controller, so there is one request sequence. Replay and burst resend an already
-	used request, which the server must refuse.
+	used request, which the server must refuse. Keys avoid the game's own bindings.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -28,6 +28,12 @@ local SLOT_KEYS = {
 	[Enum.KeyCode.Three] = 3,
 	[Enum.KeyCode.Four] = 4,
 	[Enum.KeyCode.Five] = 5,
+}
+local COMMAND_KEYS = {
+	[Enum.KeyCode.N] = "ResetTargets",
+	[Enum.KeyCode.H] = "InfectedAttacksPlayer",
+	[Enum.KeyCode.J] = "InfectedAttacksAI",
+	[Enum.KeyCode.K] = "AIShoots",
 }
 local BURST_SIZE = 10
 
@@ -83,7 +89,10 @@ UserInputService.InputBegan:Connect(function(input, processed)
 		request(bodyIdForSlot(slot))
 	elseif input.KeyCode == Enum.KeyCode.Zero then
 		request(startingBodyId)
-	elseif input.KeyCode == Enum.KeyCode.R then
+	elseif COMMAND_KEYS[input.KeyCode] then
+		local remote = ReplicatedStorage:WaitForChild("LastHostDevTest") :: RemoteEvent
+		remote:FireServer(COMMAND_KEYS[input.KeyCode])
+	elseif input.KeyCode == Enum.KeyCode.P then
 		resend(1)
 	elseif input.KeyCode == Enum.KeyCode.B then
 		resend(BURST_SIZE)

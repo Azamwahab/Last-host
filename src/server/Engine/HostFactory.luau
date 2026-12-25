@@ -14,15 +14,18 @@ local CLOTHING: { [string]: Color3 } = {
 	Civilian = Color3.fromRGB(150, 120, 90),
 	PoliceOfficer = Color3.fromRGB(45, 65, 110),
 	Soldier = Color3.fromRGB(85, 95, 60),
+	Walker = Color3.fromRGB(70, 62, 58), -- placeholder infected: dull clothing, grey-green skin
 }
+local INFECTED_SKIN = Color3.fromRGB(128, 146, 112)
 local SKIN = Color3.fromRGB(200, 160, 130)
 
 local function describe(classId: string): HumanoidDescription
 	local description = Instance.new("HumanoidDescription")
 	local clothing = CLOTHING[classId] or CLOTHING.Civilian
-	description.HeadColor = SKIN
-	description.LeftArmColor = SKIN
-	description.RightArmColor = SKIN
+	local skin = if classId == "Walker" then INFECTED_SKIN else SKIN
+	description.HeadColor = skin
+	description.LeftArmColor = skin
+	description.RightArmColor = skin
 	description.TorsoColor = clothing
 	description.LeftLegColor = clothing
 	description.RightLegColor = clothing
