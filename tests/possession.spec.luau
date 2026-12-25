@@ -345,7 +345,7 @@ test("recovery is bounded", function()
 	end
 	equal(attempts, Config.possession.recoveryAttempts, "attempts are limited")
 	expect(who.phase == "Failed" and a.controller.kind == "AI", "then the run ends")
-	equal(w.events[#w.events].failure.cause, "LinkLost", "with its own cause")
+	equal(w.events[#w.events].result.cause, "LinkLost", "with its own cause")
 	w.checkOwnership("gave up")
 end)
 

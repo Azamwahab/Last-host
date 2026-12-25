@@ -955,6 +955,43 @@ test("one target is not attacked by a whole crowd at once", function()
 	expect(most > 0 and most <= 3, `at most three wind-ups together (saw {most})`)
 end)
 
+test("infected without a place at their target keep moving around it", function()
+	local w = arena({ attackSlots = 2 })
+	local victim = w.officer(0)
+	victim.state.health, victim.state.maxHealth = 100000, 100000
+	victim.state.ammo.Pistol, victim.state.reserve.Pistol = 0, 0
+	victim.handle.frozen = true
+	local crowd = {}
+	for index = 1, 9 do
+		table.insert(crowd, w.zombie(math.cos(index) * 9, math.sin(index) * 9))
+	end
+	w.run(3) -- everyone has closed in
+	local travelled, farthest, bitten = {}, 0, {}
+	local last = {}
+	w.run(8, function()
+		for index, walker in crowd do
+			local x, z = walker.handle.x, walker.handle.z
+			if last[index] then
+				local dx, dz = x - last[index][1], z - last[index][2]
+				travelled[index] = (travelled[index] or 0) + math.sqrt(dx * dx + dz * dz)
+			end
+			last[index] = { x, z }
+			farthest = math.max(farthest, math.sqrt(x * x + z * z))
+			if walker.handle.phase == "windup" then
+				bitten[index] = true
+			end
+		end
+	end)
+	local least, biters = math.huge, 0
+	for index in crowd do
+		least = math.min(least, travelled[index] or 0)
+		biters += if bitten[index] then 1 else 0
+	end
+	expect(least > 5, `nobody waits in line (least moved {least})`)
+	expect(farthest < 14, `and nobody gives up ({farthest} studs away)`)
+	expect(biters >= 4, `places change hands ({biters} attacked)`)
+end)
+
 test("a cornered survivor uses known ways out", function()
 	local w = arena()
 	w.walls = { { 10, -60, 10, 60 }, { -60, 10, 60, 10 }, { -60, -10, 60, -10 } } -- open only behind

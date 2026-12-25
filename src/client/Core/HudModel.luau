@@ -24,7 +24,11 @@ export type Weapon = {
 
 export type Emergency = { title: string, countdown: string, fraction: number, detail: string }
 
-export type FailurePanel = {
+-- One line of what to do, how long, and how many are left.
+export type Objective = { title: string, clock: string, detail: string, urgent: boolean }
+
+export type ResultPanel = {
+	won: boolean,
 	title: string,
 	cause: string,
 	stats: { { label: string, value: string } },
@@ -41,7 +45,8 @@ export type Model = {
 	spreadDegrees: number,
 	target: Panel?,
 	emergency: Emergency?,
-	failure: FailurePanel?,
+	objective: Objective?,
+	result: ResultPanel?,
 	cancelLabel: string,
 	possess: { state: "ready" | "cooldown" | "selecting" | "transferring" | "unavailable", label: string },
 	notice: string?,
@@ -91,10 +96,11 @@ local MESSAGES: { [string]: string } = {
 	EmergencyActive = "Host lost, choose another",
 	NoEmergency = "Too late, link closed",
 	EmergencyExpired = "Too late, link closed",
-	RunFailed = "Mission already failed",
+	RunOver = "Mission is over",
+	PositionUnverified = "Position not confirmed, wait a moment",
 	RestartInProgress = "Restart already running",
 	SessionMismatch = "Session changed, updating",
-	NotFailed = "Mission is still running",
+	NotFinished = "Mission is still running",
 	NotOwner = "Only the first player can restart",
 	OthersActive = "Another player is still alive",
 	RestartFailed = "Restart failed, try again",
@@ -105,6 +111,8 @@ local CAUSES: { [string]: string } = {
 	HostRemoved = "The host left the area",
 	LinkLost = "The link could not be restored",
 	StartFailed = "The mission could not be set up",
+	Survived = "You held out until the end",
+	AllDefeated = "Every infected has been defeated",
 }
 
 function HudModel.message(code: string): string
@@ -156,19 +164,23 @@ local function clock(seconds: number): string
 	return string.format("%d:%02d", whole // 60, whole % 60)
 end
 
-local function failurePanel(state: PossessionClient.State): FailurePanel?
-	local failure = state.failure
-	if state.phase ~= "Failed" or not failure then
+local function resultPanel(state: PossessionClient.State): ResultPanel?
+	local result = state.result
+	local won = state.phase == "Completed"
+	if not (won or state.phase == "Failed") or not result then
 		return nil
 	end
 	local busy = state.restartSentAt ~= nil
 	return {
-		title = "MISSION FAILED",
-		cause = CAUSES[failure.cause] or "Consciousness lost",
+		won = won,
+		title = if won then "MISSION COMPLETE" else "MISSION FAILED",
+		cause = CAUSES[result.cause] or (if won then "The outbreak is survived" else "Consciousness lost"),
 		stats = {
-			{ label = "Survived", value = clock(failure.survivedSeconds) },
-			{ label = "Possessions", value = tostring(failure.possessions) },
-			{ label = "Infected defeated", value = tostring(failure.infectedDefeated) },
+			{ label = "Survived", value = clock(result.survivedSeconds) },
+			{ label = "Infected defeated", value = tostring(result.infectedDefeated) },
+			{ label = "Possessions", value = tostring(result.possessions) },
+			{ label = "Emergency rescues", value = tostring(result.rescues) },
+			{ label = "Survivors left", value = tostring(result.survivors) },
 		},
 		button = if busy then "RESTARTING" else "RESTART",
 		busy = busy,
@@ -176,7 +188,29 @@ local function failurePanel(state: PossessionClient.State): FailurePanel?
 	}
 end
 
-local function emergencyPanel(state: PossessionClient.State, remaining: number): Emergency?
+local LAST_SECONDS = 30
+
+-- Not shown during a rescue, whose card takes the same place.
+local function objectivePanel(state: PossessionClient.State, remaining: number): Objective?
+	local mission = state.mission
+	if not mission or state.phase ~= "Active" then
+		return nil
+	end
+	local waiting = mission.state == "Waiting"
+	return {
+		title = "SURVIVE THE OUTBREAK",
+		-- Rounded up, so it reaches zero only when the time is really up.
+		clock = clock(math.ceil(remaining)),
+		detail = if waiting then "Stand by" else `{mission.infectedLeft} infected left`,
+		urgent = not waiting and remaining <= LAST_SECONDS,
+	}
+end
+
+local function emergencyPanel(
+	state: PossessionClient.State,
+	remaining: number,
+	missionRemaining: number
+): Emergency?
 	local emergency = state.emergency
 	if state.phase ~= "Emergency" or not emergency then
 		return nil
@@ -192,6 +226,11 @@ local function emergencyPanel(state: PossessionClient.State, remaining: number):
 	else
 		detail = if count == 1 then "1 host in reach" else `{count} hosts in reach`
 	end
+	-- Time can run out during a rescue. The mission then depends on that rescue alone.
+	local mission = state.mission
+	if mission and mission.state == "Running" and missionRemaining <= 0 then
+		detail = `Last link: {detail:lower()}`
+	end
 	return {
 		title = "! HOST LOST",
 		countdown = string.format("%.1f", remaining),
@@ -200,17 +239,18 @@ local function emergencyPanel(state: PossessionClient.State, remaining: number):
 	}
 end
 
--- combat carries the newest server values for the controlled body; emergencyRemaining is
--- the client's estimate and only shown.
+-- combat carries the newest server values for the controlled body; emergencyRemaining and
+-- missionRemaining are the client's estimates and only shown.
 function HudModel.build(
 	state: PossessionClient.State,
 	cooldown: number,
 	combat: CombatClient.Display?,
 	isTouch: boolean,
-	emergencyRemaining: number?
+	emergencyRemaining: number?,
+	missionRemaining: number?
 ): Model
-	local emergency = emergencyPanel(state, emergencyRemaining or 0)
-	local failure = failurePanel(state)
+	local emergency = emergencyPanel(state, emergencyRemaining or 0, missionRemaining or 0)
+	local result = resultPanel(state)
 	local possess: any
 	if state.pending then
 		possess = { state = "transferring", label = "LINKING" }
@@ -246,7 +286,7 @@ function HudModel.build(
 	end
 
 	local hint = ""
-	if failure then
+	if result then
 		notice = nil -- the panel shows it
 	elseif emergency then
 		hint = if isTouch or #state.targeting.order == 0 then "" else "Q link   C next   X best"
@@ -267,7 +307,8 @@ function HudModel.build(
 		spreadDegrees = if combat then combat.spreadDegrees else 0,
 		target = if summary then panel(summary, summary.health) else nil,
 		emergency = emergency,
-		failure = failure,
+		objective = objectivePanel(state, missionRemaining or 0),
+		result = result,
 		cancelLabel = if emergency then "BEST" else "✕",
 		possess = possess,
 		notice = notice,

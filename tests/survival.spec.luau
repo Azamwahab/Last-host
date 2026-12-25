@@ -79,8 +79,8 @@ test("only a death opens a rescue", function()
 	local host, friend = w.body(0), w.body(5)
 	local who = w.player(host)
 	w.service:bodyLost(host.id, "Removed")
-	expect(who.phase == "Failed" and who.failure.cause == "HostRemoved", "cleanup is not a death")
-	equal(w.service:request(who.id, w.askRescue(who, friend)).code, "RunFailed", "no rescue")
+	expect(who.phase == "Failed" and who.result.cause == "HostRemoved", "cleanup is not a death")
+	equal(w.service:request(who.id, w.askRescue(who, friend)).code, "RunOver", "no rescue")
 
 	w = World.new()
 	who = w.player(w.body(0))
@@ -102,7 +102,7 @@ test("only a death opens a rescue", function()
 	end
 	who = w.player(host)
 	w.vitals:damage(host.id, 1000)
-	expect(who.phase == "Failed" and who.failure.cause == "HostRemoved", "unknown position fails closed")
+	expect(who.phase == "Failed" and who.result.cause == "HostRemoved", "unknown position fails closed")
 
 	w = World.new()
 	host = w.body(0)
@@ -290,7 +290,7 @@ test("failed emergency transfer returns to the same emergency", function()
 		error("broken")
 	end
 	w.service:request(who.id, w.askRescue(who, friend))
-	expect(who.phase == "Failed" and who.failure.cause == "LinkLost", "fails closed")
+	expect(who.phase == "Failed" and who.result.cause == "LinkLost", "fails closed")
 end)
 
 test("death during an ordinary transfer", function()
@@ -319,16 +319,16 @@ test("failure is final and counted once", function()
 	end
 	w.service:fail(who.id, "StartFailed")
 	equal(count(w.events, "RunFailed"), 1, "announced once")
-	local failure = who.failure
+	local result = who.result
 	expect(
-		failure.cause == "EmergencyExpired" and math.abs(failure.survivedSeconds - WINDOW - 0.1) < 1e-6,
+		result.cause == "EmergencyExpired" and math.abs(result.survivedSeconds - WINDOW - 0.1) < 1e-6,
 		"first cause kept"
 	)
 	w.wait(30)
 	w.service:snapshot(who.id, 1)
-	equal(w.events[#w.events].failure, failure, "same figures later")
-	equal(w.service:request(who.id, w.ask(who, friend)).code, "RunFailed", "no possession")
-	equal(w.service:request(who.id, w.askRescue(who, friend)).code, "RunFailed", "no rescue")
+	equal(w.events[#w.events].result, result, "same figures later")
+	equal(w.service:request(who.id, w.ask(who, friend)).code, "RunOver", "no possession")
+	equal(w.service:request(who.id, w.askRescue(who, friend)).code, "RunOver", "no rescue")
 	expect(not w.service:embody(who.id, friend.id) and friend.controller.kind == "AI", "no revival")
 end)
 
@@ -360,10 +360,12 @@ test("statistics count direct contribution only", function()
 	w.vitals:damage(host.id, 1000)
 	w.wait(WINDOW + 1)
 	w.service:update()
-	local failure = who.failure
-	equal(failure.infectedDefeated, 3, "own kills and one assist")
-	equal(failure.possessions, 2, "both transfers, not the first host")
-	equal(failure.survivedSeconds, 12 + 1 + WINDOW + 1, "from first control to failure")
+	local result = who.result
+	equal(result.infectedDefeated, 3, "own kills and one assist")
+	equal(result.possessions, 1, "one ordinary transfer, not the first host")
+	equal(result.rescues, 1, "and one rescue")
+	equal(result.survivors, 0, "no human is left")
+	equal(result.survivedSeconds, 12 + 1 + WINDOW + 1, "from first control to failure")
 	equal(settled:settle(who.id), settled:settle(who.id), "frozen")
 end)
 
@@ -508,9 +510,9 @@ test("client: lost messages, expiry and late news", function()
 	link.client:cycle()
 	link.client:cancel()
 	equal(#link.up, 0, "possession controls do nothing")
-	local failure = link.view().failure
-	expect(failure.title == "MISSION FAILED" and failure.button == "RESTART", "panel")
-	equal(failure.stats[1].value, "0:04", "duration, from the server")
+	local result = link.view().result
+	expect(result.title == "MISSION FAILED" and result.button == "RESTART", "panel")
+	equal(result.stats[1].value, "0:04", "duration, from the server")
 	equal(link.view().emergency, nil, "no countdown")
 end)
 
@@ -535,10 +537,10 @@ test("client: restart", function()
 	link.tick(WINDOW + 0.1)
 	expect(client:restart() and not client:restart(), "one request")
 	equal(#link.restarts, 1, "sent once")
-	equal(link.view().failure.button, "RESTARTING", "shown")
+	equal(link.view().result.button, "RESTARTING", "shown")
 	link.w.service:tell(link.who.id, { type = "RestartRejected", code = "OthersActive" })
 	link.flush()
-	equal(link.view().failure.status, "Another player is still alive", "refusal explained")
+	equal(link.view().result.status, "Another player is still alive", "refusal explained")
 	expect(client:restart(), "may ask again")
 	link.tick(Config.control.restartTimeout + 0.1)
 	expect(not client:isRestarting(), "an unanswered request is released")
@@ -555,7 +557,7 @@ test("client: restart", function()
 		lastRequestId = 0,
 	})
 	equal(count(link.notes, "sessionChanged"), 1, "new session")
-	expect(state.failure == nil and not client:isRestarting() and not state.hadBody, "clean state")
+	expect(state.result == nil and not client:isRestarting() and not state.hadBody, "clean state")
 	client:handle(late)
 	late.type = "Snapshot"
 	client:handle(late)
@@ -582,6 +584,28 @@ test("client: restart", function()
 end)
 
 test("every code has a readable message", function()
+	for _, list in { PossessionProtocol.failureCauses, PossessionProtocol.completionCauses } do
+		for _, cause in list do
+			local view = HudModel.build(
+				{
+					phase = "Failed",
+					targeting = {},
+					result = {
+						cause = cause,
+						survivedSeconds = 0,
+						possessions = 0,
+						rescues = 0,
+						infectedDefeated = 0,
+						survivors = 0,
+					},
+				} :: any,
+				0,
+				nil,
+				false
+			)
+			expect(view.result and view.result.cause ~= "Consciousness lost", `{cause} is explained`)
+		end
+	end
 	for _, code in PossessionProtocol.restartCodes do
 		if code ~= "InvalidRequest" then
 			expect(HudModel.message(code) ~= HudModel.message("?"), `{code} has a message`)
@@ -598,7 +622,7 @@ test("hidden hosts come after visible ones, in an emergency only", function()
 	equal(table.concat(Targeting.rank(list, nil, true), ","), "seen,behind", "emergency")
 end)
 
-test("emergency and failure layout", function()
+test("emergency and result layout", function()
 	local function overlap(a: any, b: any): boolean
 		return a.x < b.x + b.w and b.x < a.x + a.w and a.y < b.y + b.h and b.y < a.y + a.h
 	end
@@ -618,11 +642,8 @@ test("emergency and failure layout", function()
 					expect(not overlap(rect, layout[names[j]]), `{label}: {name} / {names[j]}`)
 				end
 			end
-			local card, button = layout.failure, layout.restart
-			expect(
-				card.y >= 0 and card.y + card.h <= height and card.w <= width,
-				`{label}: failure card fits`
-			)
+			local card, button = layout.result, layout.restart
+			expect(card.y >= 0 and card.y + card.h <= height and card.w <= width, `{label}: result card fits`)
 			expect(button.h >= 48 and button.w >= 48, `{label}: restart is easy to hit`)
 			expect(
 				button.x >= card.x and button.y >= card.y and button.y + button.h <= card.y + card.h,
@@ -670,7 +691,7 @@ local function arena(): any
 					self.phases[player] = "Failed"
 				end
 			end
-			function session:isOver()
+			function session:isSpent()
 				return self.over
 			end
 			function session:close()
@@ -723,9 +744,9 @@ test("restart: authorization and duplicates", function()
 	a.run()
 	equal(a.life:state(), "Active", "playing")
 	local s1 = a.sessions[1]
-	equal(a.ask("p1"), "NotFailed", "not while alive")
+	equal(a.ask("p1"), "NotFinished", "not while alive")
 	s1.phases.p1 = "Emergency"
-	equal(a.ask("p1"), "NotFailed", "not during a rescue")
+	equal(a.ask("p1"), "NotFinished", "not during a rescue")
 	s1.phases.p1 = "Failed"
 	equal(a.ask("p1"), "OthersActive", "nobody else's run is reset")
 	s1.phases.p2 = "Failed"
@@ -766,7 +787,7 @@ test("restart: late steps of an old run change nothing", function()
 	a.life:update()
 	expect(a.sessions[2].over, "a hanging start is given up")
 	a.sessions[2].phases.p1 = "Failed"
-	equal(a.life:state(), "Failed", "and can be retried")
+	equal(a.life:state(), "Over", "and can be retried")
 	equal(a.ask("p1"), nil, "retry")
 	local ready = #a.ready
 	for _, step in stale do
@@ -784,18 +805,18 @@ test("restart: partial failures", function()
 	a.sessions[1].phases.p1 = "Failed"
 	a.broken = true
 	equal(a.ask("p1"), "RestartFailed", "session could not open")
-	expect(a.sessions[1].closed == 0 and a.life:state() == "Failed", "the old one still answers")
+	expect(a.sessions[1].closed == 0 and a.life:state() == "Over", "the old one still answers")
 	a.broken = false
 	a.playable = false
 	a.closeFails = true
 	equal(a.ask("p1"), nil, "a failing close does not stop the restart")
 	a.run()
-	expect(a.sessions[2].over and a.life:state() == "Failed", "an empty arena is a failed start")
+	expect(a.sessions[2].over and a.life:state() == "Over", "an empty arena is a failed start")
 	a.playable = true
 	a.noBody = true
 	equal(a.ask("p1"), nil, "again")
 	a.run()
-	equal(a.life:state(), "Failed", "no body, no run")
+	equal(a.life:state(), "Over", "no body, no run")
 	a.noBody = false
 	equal(a.ask("p1"), nil, "again")
 	a.run()

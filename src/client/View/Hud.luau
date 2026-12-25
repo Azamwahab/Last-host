@@ -51,8 +51,15 @@ type AlertCard = {
 	bar: Frame,
 	fill: Frame,
 }
-type FailureCard = {
+type ObjectiveCard = {
 	frame: Frame,
+	title: TextLabel,
+	detail: TextLabel,
+	clock: TextLabel,
+}
+type ResultCard = {
+	frame: Frame,
+	outline: UIStroke,
 	title: TextLabel,
 	cause: TextLabel,
 	rows: { { name: TextLabel, value: TextLabel } },
@@ -75,7 +82,8 @@ type Fields = {
 	_cancel: TextButton,
 	_hint: TextLabel,
 	_alert: AlertCard,
-	_failure: FailureCard,
+	_objective: ObjectiveCard,
+	_result: ResultCard,
 }
 export type Hud = typeof(setmetatable({} :: Fields, Hud))
 
@@ -177,11 +185,20 @@ local function weaponCard(parent: Instance): WeaponCard
 	}
 end
 
-local function outlined(frame: Frame, color: Color3)
+local function outlined(frame: Frame, color: Color3): UIStroke
 	local stroke = Instance.new("UIStroke")
 	stroke.Color = color
 	stroke.Thickness = 2
 	stroke.Parent = frame
+	return stroke
+end
+
+local function objectiveCard(parent: Instance): ObjectiveCard
+	local frame = panel(parent)
+	frame.Visible = false
+	local clock = label(frame, true)
+	clock.TextXAlignment = Enum.TextXAlignment.Right
+	return { frame = frame, title = label(frame, true), detail = label(frame, false), clock = clock }
 end
 
 -- Danger is carried by a red frame, the "!" and the number. The world stays unfiltered, so
@@ -212,11 +229,11 @@ local function alertCard(parent: Instance): AlertCard
 	}
 end
 
-local function failureCard(parent: Instance, onRestart: () -> ()): FailureCard
+local function resultCard(parent: Instance, onRestart: () -> ()): ResultCard
 	local frame = panel(parent)
 	frame.BackgroundTransparency = 0.08
 	frame.Visible = false
-	outlined(frame, DANGER)
+	local outline = outlined(frame, DANGER)
 	local title = label(frame, true)
 	local cause = label(frame, false)
 	local status = label(frame, false)
@@ -225,7 +242,7 @@ local function failureCard(parent: Instance, onRestart: () -> ()): FailureCard
 		text.TextXAlignment = Enum.TextXAlignment.Center
 	end
 	local rows = {}
-	for index = 1, 3 do
+	for index = 1, 5 do
 		local value = label(frame, true)
 		value.TextXAlignment = Enum.TextXAlignment.Right
 		rows[index] = { name = label(frame, false), value = value }
@@ -234,7 +251,15 @@ local function failureCard(parent: Instance, onRestart: () -> ()): FailureCard
 	restart.Visible = false
 	restart.ZIndex = 2
 	restart.Modal = true -- frees a locked mouse while the panel is open
-	return { frame = frame, title = title, cause = cause, rows = rows, status = status, restart = restart }
+	return {
+		frame = frame,
+		outline = outline,
+		title = title,
+		cause = cause,
+		rows = rows,
+		status = status,
+		restart = restart,
+	}
 end
 
 -- The crosshair follows the aim point, so it ignores insets and covers the whole screen.
@@ -325,7 +350,8 @@ function Hud.new(parent: Instance, callbacks: Callbacks): Hud
 			_cancel = button(gui, "✕", callbacks.cancel),
 			_hint = hint,
 			_alert = alertCard(gui),
-			_failure = failureCard(gui, callbacks.restart),
+			_objective = objectiveCard(gui),
+			_result = resultCard(gui, callbacks.restart),
 		} :: Fields,
 		Hud
 	)
@@ -423,14 +449,48 @@ local function drawAlert(target: AlertCard, data: HudModel.Emergency?, rect: Lay
 	target.fill.Size = UDim2.fromScale(data.fraction, 1)
 end
 
-local function drawFailure(target: FailureCard, data: HudModel.FailurePanel?, layout: Layout.Layout)
+local function drawObjective(
+	target: ObjectiveCard,
+	data: HudModel.Objective?,
+	rect: Layout.Rect,
+	scale: number
+)
+	target.frame.Visible = data ~= nil
+	if not data then
+		return
+	end
+	place(target.frame, rect)
+	local function s(value: number): number
+		return math.floor(value * scale)
+	end
+	local pad = s(10)
+	local width = rect.w - pad * 2
+	local textW = math.floor(width * 0.7)
+	target.title.Position = UDim2.fromOffset(pad, s(5))
+	target.title.Size = UDim2.fromOffset(textW, s(18))
+	target.title.TextSize = s(14)
+	target.title.Text = data.title
+	target.detail.Position = UDim2.fromOffset(pad, s(23))
+	target.detail.Size = UDim2.fromOffset(textW, s(16))
+	target.detail.TextSize = s(13)
+	target.detail.Text = data.detail
+	target.clock.Position = UDim2.fromOffset(pad + textW, s(6))
+	target.clock.Size = UDim2.fromOffset(width - textW, s(32))
+	target.clock.TextSize = s(24)
+	target.clock.Text = data.clock
+	target.clock.TextColor3 = if data.urgent then AMBER else NEUTRAL
+end
+
+local function drawResult(target: ResultCard, data: HudModel.ResultPanel?, layout: Layout.Layout)
 	target.frame.Visible = data ~= nil
 	target.restart.Visible = data ~= nil
 	if not data then
 		return
 	end
-	local rect, scale = layout.failure, layout.scale
+	local rect, scale = layout.result, layout.scale
 	place(target.frame, rect)
+	-- The title says it as well, so the color is not the only difference.
+	target.outline.Color = if data.won then CYAN else DANGER
 	local pad = math.floor(20 * scale)
 	local width = rect.w - pad * 2
 	local function row(object: TextLabel, y: number, height: number, size: number, text: string)
@@ -447,7 +507,7 @@ local function drawFailure(target: FailureCard, data: HudModel.FailurePanel?, la
 		row(entry.name, y, 22, 16, if stat then stat.label else "")
 		row(entry.value, y, 22, 18, if stat then stat.value else "")
 	end
-	row(target.status, 164, 20, 14, data.status)
+	row(target.status, 216, 20, 14, data.status)
 	place(target.restart, layout.restart)
 	target.restart.Text = data.button
 	target.restart.TextSize = math.floor(18 * scale)
@@ -494,8 +554,9 @@ function Hud.render(self: Hud, model: HudModel.Model, layout: Layout.Layout, isT
 	drawWeapon(self._weapon, model.weapon, layout.equipment, scale)
 	drawCrosshair(self._crosshair, model, self.gui.AbsoluteSize.Y)
 	drawAlert(self._alert, model.emergency, layout.emergency, scale)
-	drawFailure(self._failure, model.failure, layout)
-	self._possess.Visible = model.failure == nil
+	drawObjective(self._objective, model.objective, layout.objective, scale)
+	drawResult(self._result, model.result, layout)
+	self._possess.Visible = model.result == nil
 
 	local armed = isTouch and model.weapon ~= nil
 	local combatButtons: { { any } } = {

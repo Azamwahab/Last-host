@@ -34,6 +34,8 @@ export type Agent = {
 	nextReachAt: number, -- when to test again whether a blocked target can be hit
 	windupEndsAt: number?,
 	recoverUntil: number?,
+	circleUntil: number, -- moving to another side of a target that has no free place
+	circleSide: number, -- 1 or -1
 }
 
 export type Sighting = { body: Body, position: Vec.Vec, distance: number }
@@ -63,6 +65,7 @@ export type Context = {
 	reach: (source: Body, target: Body) -> boolean, -- nothing solid in between, glass included
 	-- Whether another infected may start hitting this target now.
 	mayAttack: (targetId: string) -> boolean,
+	hasFreePlace: (targetId: string) -> boolean, -- the same, without taking the place
 	clearPath: (body: Body, goal: Vec.Vec) -> boolean,
 	noiseFor: (agent: Agent, range: number) -> Noise?,
 	enter: (agent: Agent, state: string) -> (),

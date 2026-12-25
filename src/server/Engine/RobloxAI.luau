@@ -45,6 +45,36 @@ local function toVector3(value: Vec.Vec): Vector3
 	return Vector3.new(value.x, value.y, value.z)
 end
 
+-- Whether a body whose root is at `start` could walk to `goal` in a straight line. Never
+-- true between levels, through anything solid, glass included, or over a drop.
+function RobloxAI.canWalk(hosts: Instance, start: Vector3, goal: Vector3): boolean
+	if math.abs(goal.Y - start.Y) > LEVEL then
+		return false -- stairs, a ledge or another floor
+	end
+	local from = start - Vector3.new(0, 0.5, 0)
+	local offset = Vector3.new(goal.X - from.X, 0, goal.Z - from.Z)
+	if offset.Magnitude < 0.5 then
+		return true
+	end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { hosts }
+	params.IgnoreWater = true
+	params.RespectCanCollide = true
+	if Workspace:Blockcast(CFrame.lookAt(from, from + offset), FEET, offset, params) then
+		return false
+	end
+	-- Nothing in the way is not enough on a roof or beside a stairwell.
+	local steps = math.clamp(math.ceil(offset.Magnitude / FLOOR_STEP), 1, MAX_FLOOR_CHECKS)
+	for index = 1, steps do
+		local over = from + offset * (index / steps)
+		if not Workspace:Raycast(over, Vector3.new(0, -FLOOR_DEPTH, 0), params) then
+			return false
+		end
+	end
+	return true
+end
+
 function RobloxAI.newEngine(
 	hosts: Instance,
 	combat: CombatService.Engine,
@@ -136,34 +166,7 @@ function RobloxAI.newEngine(
 
 	function engine.clearPath(body: Body, goal: Vec.Vec): boolean
 		local _, root = rig(body)
-		if not root then
-			return false
-		end
-		if math.abs(goal.y - root.Position.Y) > LEVEL then
-			return false -- stairs, a ledge or another floor
-		end
-		local from = root.Position - Vector3.new(0, 0.5, 0)
-		local offset = Vector3.new(goal.x - from.X, 0, goal.z - from.Z)
-		if offset.Magnitude < 0.5 then
-			return true
-		end
-		local params = RaycastParams.new()
-		params.FilterType = Enum.RaycastFilterType.Exclude
-		params.FilterDescendantsInstances = { hosts }
-		params.IgnoreWater = true
-		params.RespectCanCollide = true
-		if Workspace:Blockcast(CFrame.lookAt(from, from + offset), FEET, offset, params) then
-			return false
-		end
-		-- Nothing in the way is not enough on a roof or beside a stairwell.
-		local steps = math.clamp(math.ceil(offset.Magnitude / FLOOR_STEP), 1, MAX_FLOOR_CHECKS)
-		for index = 1, steps do
-			local over = from + offset * (index / steps)
-			if not Workspace:Raycast(over, Vector3.new(0, -FLOOR_DEPTH, 0), params) then
-				return false
-			end
-		end
-		return true
+		return root ~= nil and RobloxAI.canWalk(hosts, root.Position, toVector3(goal))
 	end
 
 	function engine.computePath(body: Body, goal: Vec.Vec, done: ({ Navigator.Waypoint }?) -> ())

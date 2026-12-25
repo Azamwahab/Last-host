@@ -329,7 +329,8 @@ function render()
 		controller:cooldownRemaining(),
 		combat:display(),
 		isTouch,
-		controller:emergencyRemaining()
+		controller:emergencyRemaining(),
+		controller:missionRemaining()
 	)
 	local size = hud.gui.AbsoluteSize
 	local emergency = view.emergency ~= nil
@@ -418,9 +419,14 @@ RunService.Heartbeat:Connect(function(delta)
 	elapsed = 0
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	-- A character counts once its rig is in the world with a root to control.
+	local present = character ~= nil
+		and character:IsDescendantOf(workspace)
+		and character:FindFirstChild("HumanoidRootPart") ~= nil
 	controller:update(
-		if character then character:GetAttribute(Protocol.bodyIdAttribute) :: string? else nil,
-		controlledModel() ~= nil and humanoid ~= nil and humanoid.Health <= 0
+		if character and present then character:GetAttribute(Protocol.bodyIdAttribute) :: string? else nil,
+		controlledModel() ~= nil and humanoid ~= nil and humanoid.Health <= 0,
+		not game:IsLoaded()
 	)
 	updateCandidates()
 	-- NPC animation first: it releases the body this player just took.

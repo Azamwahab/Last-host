@@ -190,12 +190,21 @@ local function encounterModule(): any
 	return (require :: any)(ServerScriptService.LastHostServer.Encounter)
 end
 
-local function startEncounter(session: any): boolean
+local function placeEncounter(session: any): boolean
 	for key, value in environment.ai do
 		session.settings[key] = value -- after a stress preset
 	end
-	session.ai:setEnabled(true)
 	return encounterModule().start(session, environment)
+end
+
+-- On request, in a session whose player is already playing.
+local function startEncounter(session: any)
+	session.ai:setEnabled(false)
+	session:clearNpcs()
+	session.mission:reset()
+	if placeEncounter(session) then
+		session:begin()
+	end
 end
 
 -- Stress presets --------------------------------------------------------------------------
@@ -207,6 +216,7 @@ local STRESS_MODES = {
 	{ name = "Active", text = "a rig and full-rate AI for every record" },
 }
 local FAR = 10000
+local LAST_SECONDS = 10
 local stressPreset, stressMode = 1, 1
 
 local function describeStress()
@@ -262,6 +272,7 @@ local function startStress(session: any)
 		session.settings.dormantDistance = FAR
 	end
 	session.ai:setEnabled(false)
+	session.mission:reset() -- a stress run has no clock and no end
 	session:clearNpcs()
 	local ready = encounterModule().fill(session, session:startPopulation(stressStarts(count), settings))
 	session.ai:setEnabled(true)
@@ -295,7 +306,7 @@ end
 local function restartCycles(lifecycle: any, player: Player)
 	for cycle = 1, 5 do
 		local session = lifecycle.session
-		task.spawn(startEncounter, session) -- still running when the session is replaced
+		task.spawn(placeEncounter, session) -- still running when the session is replaced
 		task.wait(0.1)
 		session.possession:fail(session._consciousnessOf[player], "EmergencyExpired")
 		task.wait(0.6)
@@ -386,6 +397,24 @@ local COMMANDS: { [string]: (session: any, markers: Instance, lifecycle: any, pl
 			restartCycles(lifecycle, player)
 		end)
 	end,
+	MissionLastSeconds = function(session)
+		session.mission:skipTo(LAST_SECONDS)
+		session.possession:broadcast("Mission")
+		print(`[DevTest] mission {session.mission.state}, {session.mission:summary().remaining} s left`)
+	end,
+	MissionClearAll = function(session)
+		-- Records without a rig cannot be hit, so they are marked dead directly.
+		for _, record in if session.population then session.population:records() else {} do
+			if record.tier == "Dormant" then
+				record.tier, record.health = "Dead", 0
+			end
+		end
+		for _, body in session.registry:all() do
+			if isInfected(body) and body.state.health > 0 then
+				kill(body)
+			end
+		end
+	end,
 	StressPreset = function()
 		stressPreset = stressPreset % #PRESETS + 1
 		describeStress()
@@ -402,7 +431,6 @@ local COMMANDS: { [string]: (session: any, markers: Instance, lifecycle: any, pl
 	Encounter = function(session)
 		rebuild(function()
 			mode = "Encounter"
-			session:clearNpcs()
 			startEncounter(session)
 			print("[DevTest] encounter started")
 		end)
@@ -411,6 +439,7 @@ local COMMANDS: { [string]: (session: any, markers: Instance, lifecycle: any, pl
 		rebuild(function()
 			mode = "Fixtures"
 			session.ai:setEnabled(false)
+			session.mission:reset()
 			session:clearNpcs()
 			spawnFixtures(session, markers)
 			print("[DevTest] fixtures restored, AI frozen")
@@ -495,6 +524,11 @@ local COMMANDS: { [string]: (session: any, markers: Instance, lifecycle: any, pl
 	end,
 }
 
+-- Whether a new session holds the encounter instead of the fixtures.
+function DevTest.startsEncounter(): boolean
+	return mode == "Encounter" or not environment.markers
+end
+
 -- Fills one session. Called for the first run and after every restart. Yields.
 function DevTest.populate(session: any, place: any): boolean
 	environment = place
@@ -518,10 +552,9 @@ function DevTest.populate(session: any, place: any): boolean
 		)
 	end
 
-	if mode == "Encounter" or not environment.markers then
-		return startEncounter(session)
+	if DevTest.startsEncounter() then
+		return placeEncounter(session) -- begins once the client is ready, as in the game
 	end
-	session.ai:setEnabled(false) -- fixtures stay still until the encounter is started
 	spawnFixtures(session, environment.markers)
 	print(`[DevTest] fixtures ready, session {session.id:sub(1, 8)}`)
 	return true
@@ -549,6 +582,7 @@ function DevTest.install(lifecycle: any, place: any)
 		"[DevTest] survival: 6 die, 7 on cooldown, 8 alone, 9 unreachable, - target dies, = repeated deaths"
 	)
 	print("[DevTest] survival: [ ownership refused once, ] late request, ; five restarts")
+	print("[DevTest] mission: \\ last 10 seconds, E defeat every infected")
 	print("[DevTest] stress: . next preset (8 to 100), , next mode, ' start; F shows the counts")
 	print("[DevTest] AI: M encounter, Z fixtures, T freeze, G barricade, L kill, Y empty, U drain, F status")
 end

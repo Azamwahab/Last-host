@@ -22,7 +22,7 @@ rojo build test.project.json --output build/LastHost-Test.rbxlx
 rojo build urban-test.project.json --output build/LastHost-UrbanTest.rbxlx
 
 # The specs do not depend on each other.
-specs=(config possession client combat ai survival population appearance environment server city build)
+specs=(config mission prototype possession client combat ai survival population appearance environment server city build)
 pids=()
 for spec in "${specs[@]}"; do
 	lune run "tests/$spec.spec" >"build/$spec.log" 2>&1 &

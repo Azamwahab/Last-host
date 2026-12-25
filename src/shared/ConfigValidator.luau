@@ -67,6 +67,7 @@ function ConfigValidator.validate(config: any): { string }
 				"requestTimeout",
 				"syncRetry",
 				"idleSyncRetry",
+				"readyRetry",
 				"emergencySyncRetry",
 				"emergencyRequestTimeout",
 				"deathSyncDelay",
@@ -88,6 +89,40 @@ function ConfigValidator.validate(config: any): { string }
 		for _, key in { "restartInterval", "clientWait", "startTimeout", "contributionShare" } do
 			check(isPositive(run[key]), `run.{key} must be a positive number`)
 		end
+	end
+
+	for name, keys in
+		{
+			migration = {
+				"speed",
+				"hearingDistance",
+				"attentionSeconds",
+				"joinDistance",
+				"joinLevel",
+				"joinRetry",
+				"joinChecks",
+				"standoff",
+				"spacing",
+				"maxMoves",
+			},
+			mission = { "duration", "syncInterval", "countInterval" },
+			movement = { "speed", "rise", "slack", "reserve" },
+		} :: { [string]: { string } }
+	do
+		local group = config[name]
+		if type(group) ~= "table" then
+			table.insert(errors, `{name} must be a table`)
+		else
+			for _, key in keys do
+				check(isPositive(group[key]), `{name}.{key} must be a positive number`)
+			end
+		end
+	end
+	if type(config.movement) == "table" and type(config.ai) == "table" then
+		check(
+			isPositive(config.movement.speed) and config.movement.speed > config.ai.playerWalkSpeed,
+			"movement.speed must allow a host to walk"
+		)
 	end
 
 	local weapons = config.weapons

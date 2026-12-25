@@ -10,6 +10,7 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Streets = require("./Core/Streets")
 local Types = require("./Core/AI/Types")
 
 local shared = ReplicatedStorage:WaitForChild("LastHostShared")
@@ -36,6 +37,7 @@ export type Environment = {
 	-- True if the infected are records that receive rigs as needed.
 	usesPopulation: boolean,
 	space: Types.Space,
+	streets: Streets.Streets?, -- where infected without a rig may move
 	zones: { Region },
 	entrances: { Region },
 	floors: { Region },
@@ -121,6 +123,7 @@ local function arena(fixture: Instance): Environment
 		infected = infected,
 		usesPopulation = false,
 		space = { bounds = Config.fixture.bounds, points = {} },
+		streets = nil,
 		zones = {},
 		entrances = {},
 		floors = {},
@@ -167,6 +170,20 @@ local function urban(map: Instance): Environment
 		local at = marker.Position
 		table.insert(points, { x = at.X, y = at.Y, z = at.Z })
 	end
+	local nodes: { Streets.Node } = {}
+	for _, marker in sorted(child(descriptor, "Routes")) do
+		local links = marker:GetAttribute("Links")
+		local at = marker.Position
+		local node: Streets.Node = {
+			name = marker.Name,
+			position = { x = at.X, y = at.Y, z = at.Z },
+			links = {},
+		}
+		if type(links) == "string" and links ~= "" then
+			node.links = links:split(" ")
+		end
+		table.insert(nodes, node)
+	end
 	local bounds: any = {}
 	for _, name in { "minX", "maxX", "minZ", "maxZ" } do
 		bounds[name] = assert(map:GetAttribute(name), `[LastHost] {map.Name} has no {name}`)
@@ -183,6 +200,7 @@ local function urban(map: Instance): Environment
 		infected = infected,
 		usesPopulation = true,
 		space = { bounds = bounds, points = points },
+		streets = Streets.new(nodes),
 		zones = regions(child(descriptor, "Zones")),
 		entrances = regions(child(descriptor, "Entrances")),
 		floors = regions(child(descriptor, "Floors")),

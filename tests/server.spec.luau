@@ -29,7 +29,7 @@ test("death, rescue, failure", function(options)
 	equal(first:FindFirstChildOfClass("Humanoid").Health, 0, "the corpse stays dead")
 	rig.fail()
 	equal(rig.player.Character, nil, "no character after failure")
-	equal(rig.client.state.failure.possessions, 1, "one possession")
+	equal(rig.client.state.result.rescues, 1, "one rescue")
 	rig.run(Config.ai.corpseSeconds + 2)
 	equal(first.Parent, nil, "corpse cleaned up")
 	equal(second.Parent, nil, "and the last one, though the player has no body")
@@ -45,8 +45,8 @@ test("an idle player is killed by the encounter", function(options)
 		end
 	end
 	equal(rig.phase(), "Failed", "Walkers end the run")
-	equal(rig.client.state.failure.infectedDefeated, 0, "nothing credited to an idle player")
-	expect(rig.client.state.failure.survivedSeconds > 3, "time counted")
+	equal(rig.client.state.result.infectedDefeated, 0, "nothing credited to an idle player")
+	expect(rig.client.state.result.survivedSeconds > 3, "time counted")
 	rig.clean("encounter")
 end)
 
@@ -81,7 +81,7 @@ test("repeated restarts leave nothing behind", function(options)
 		equal(rig.phase(), "Active", `cycle {cycle}: playing`)
 		local summary = rig.client.state.body
 		expect(summary.classId == Config.startingClass and rig.client:cooldownRemaining() == 0, "fresh start")
-		equal(rig.client.state.failure, nil, "old result gone")
+		equal(rig.client.state.result, nil, "old result gone")
 		expect(rig.player.Character:IsDescendantOf(e.workspace), "body in the arena")
 	end
 	e.rigDelay = 0.05
@@ -109,7 +109,7 @@ test("a start that cannot create rigs fails and can be retried", function(option
 	local e = rig.e
 	rig.run(Config.run.startTimeout + 5)
 	equal(rig.phase(), "Failed", "fails instead of hanging")
-	equal(rig.client.state.failure.cause, "StartFailed", "with its cause")
+	equal(rig.client.state.result.cause, "StartFailed", "with its cause")
 	equal(e.census().rigs, 0, "arena empty")
 	e.rigFails = nil
 	expect(rig.client:restart(), "retry")

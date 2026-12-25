@@ -1,6 +1,6 @@
 --!strict
 --[[
-	Which session is current, and when a failed one may be replaced. Pure logic: sessions,
+	Which session is current, and when a finished one may be replaced. Pure logic: sessions,
 	threads and players are reached through the injected dependencies.
 
 	A restart never cleans a session for reuse. It opens a new one, retires the old one,
@@ -16,7 +16,8 @@ export type Session = {
 	tell: (self: any, player: any, event: { [string]: any }) -> (),
 	-- Fails every player and empties the arena, but keeps answering them.
 	abort: (self: any, cause: string) -> (),
-	isOver: (self: any) -> boolean, -- aborted or closed
+	-- Nobody should start playing in it any more: aborted, closed, or its mission has begun.
+	isSpent: (self: any) -> boolean,
 	close: (self: any) -> (),
 }
 
@@ -32,7 +33,8 @@ export type Dependencies = {
 	log: (string) -> (),
 }
 
-export type State = "Idle" | "Starting" | "Active" | "Failed" | "Closed"
+-- "Over" means that every player has failed or completed the run.
+export type State = "Idle" | "Starting" | "Active" | "Over" | "Closed"
 
 type Start = { at: number, waiting: number, populated: boolean, admitted: number, expected: number }
 
@@ -143,6 +145,11 @@ function RunLifecycle.start(self: RunLifecycle): boolean
 	return launch(self)
 end
 
+local function hasFinished(session: Session, player: any): boolean
+	local phase = session:phaseOf(player)
+	return phase == "Failed" or phase == "Completed"
+end
+
 function RunLifecycle.state(self: RunLifecycle): State
 	local session = self.session
 	if self._closed then
@@ -153,23 +160,24 @@ function RunLifecycle.state(self: RunLifecycle): State
 		return "Idle"
 	end
 	for _, player in self._members do
-		if session:phaseOf(player) ~= "Failed" then
+		if not hasFinished(session, player) then
 			return "Active"
 		end
 	end
-	return "Failed"
+	return "Over"
 end
 
--- Safe to call twice for one player.
+-- Safe to call twice for one player. Somebody who arrives after the run has ended, or
+-- finds an empty server with a used one, starts a new run.
 function RunLifecycle.addPlayer(self: RunLifecycle, player: any)
 	local session = self.session
 	if self._closed or table.find(self._members, player) then
 		return
 	end
-	local alone = #self._members == 0
+	local over = self:state() == "Over" or (#self._members == 0 and session ~= nil and session:isSpent())
 	table.insert(self._members, player)
-	if not session or (alone and session:isOver()) then
-		launch(self) -- nothing playable to join
+	if not session or over then
+		launch(self)
 		return
 	end
 	self._deps.spawn(function()
@@ -195,11 +203,11 @@ local function refusal(self: RunLifecycle, session: Session, player: any, payloa
 		return "SessionMismatch" -- a repeat of the request that already restarted it
 	elseif self._starting then
 		return "RestartInProgress"
-	elseif session:phaseOf(player) ~= "Failed" then
-		return "NotFailed"
+	elseif not hasFinished(session, player) then
+		return "NotFinished"
 	elseif self._members[1] ~= player then
 		return "NotOwner"
-	elseif self:state() ~= "Failed" then
+	elseif self:state() ~= "Over" then
 		return "OthersActive"
 	end
 	return nil

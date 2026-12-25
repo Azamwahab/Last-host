@@ -4,7 +4,8 @@
 	session, so a restart starts from the map's markers again.
 
 	A record is the infected: it keeps its id, look, health, place and damage credit while
-	rigs come and go. Only the nearest records hold a rig, up to a limit. A dead record is
+	rigs come and go. Only the nearest records hold a rig, up to a limit. Migration may
+	move a record that has none. A dead record is
 	never used again and nothing replaces it. A record without a rig is not in the world:
 	it cannot be seen, hit or counted as defeated.
 ]]
@@ -27,6 +28,7 @@ export type Record = {
 	since: number, -- when it last got a rig
 	retryAt: number,
 	failures: number,
+	approaching: boolean, -- on its way to a disturbance, see Migration
 	credit: any, -- damage players have dealt, carried from rig to rig
 }
 
@@ -38,6 +40,7 @@ export type Settings = {
 	maxActivationsPerUpdate: number,
 	maxDeactivationsPerUpdate: number,
 	retrySeconds: number,
+	approachBonus: number, -- studs of advantage for an infected on its way to a fight
 }
 
 export type Dependencies = {
@@ -45,8 +48,9 @@ export type Dependencies = {
 	settings: Settings,
 	maxRigs: () -> number,
 	now: () -> number,
-	focus: () -> { Vec.Vec }, -- players and recent gunfire
+	focus: () -> { Vec.Vec }, -- players, recent gunfire and humans under attack
 	isVisible: (point: Vec.Vec) -> boolean, -- to a player
+	isClear: (point: Vec.Vec) -> boolean, -- nobody stands there
 	isBusy: (bodyId: string) -> boolean, -- fighting, or hurt a moment ago
 	read: (bodyId: string) -> { position: Vec.Vec, facing: number, health: number }?,
 	-- Starts making a rig, and later calls `created` once, with nil if it failed.
@@ -76,6 +80,7 @@ function Population.new(deps: Dependencies, spawns: { Spawn }): Population
 			since = 0,
 			retryAt = 0,
 			failures = 0,
+			approaching = false,
 			credit = nil,
 		}
 		table.insert(records, record)
@@ -118,7 +123,11 @@ local function ranked(self: Population, tier: Tier, focus: { Vec.Vec }): { Ranke
 	local list: { Ranked } = {}
 	for _, record in self._records do
 		if record.tier == tier then
-			table.insert(list, { record = record, distance = distanceTo(record.position, focus) })
+			local distance = distanceTo(record.position, focus)
+			if record.approaching then
+				distance -= self._deps.settings.approachBonus
+			end
+			table.insert(list, { record = record, distance = distance })
 		end
 	end
 	table.sort(list, function(a: Ranked, b: Ranked)
@@ -188,7 +197,10 @@ function Population.update(self: Population, loading: boolean?): number
 		then
 			break
 		end
-		if now >= record.retryAt and (loading or not deps.isVisible(record.position)) then
+		if
+			now >= record.retryAt
+			and (loading or (deps.isClear(record.position) and not deps.isVisible(record.position)))
+		then
 			record.tier = "Starting"
 			rigs += 1
 			started += 1

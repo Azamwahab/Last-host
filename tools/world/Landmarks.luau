@@ -559,6 +559,11 @@ function Landmarks.police(): Node
 		addF(detail("Post", v(0.5, post[3], 0.5), at(post[1], post[3] / 2, post[2]), "metalDark"))
 	end
 
+	-- Over the exit, so the way down can be found from upstairs.
+	addF(detail("ExitLamp", v(1.6, 0.6, 0.5), at(-47, F2 + 9.4, -60.35), "lampWarm", nil, {
+		Build.light({ kind = "Point", range = 24, brightness = 1.5, color = "E8C68E" }),
+	}))
+
 	return Build.model("PoliceStation", {
 		Build.model("Shell", shell),
 		Build.model("Facade", face),

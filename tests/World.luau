@@ -64,6 +64,13 @@ function World.new(sessionId: string?)
 			return class and class.faction
 		end,
 		contributionShare = Config.run.contributionShare,
+		survivors = function()
+			local living = 0
+			for _, body in registry:all() do
+				living += if body.classId ~= "Walker" and body.state.health > 0 then 1 else 0
+			end
+			return living
+		end,
 		now = function()
 			return world.time
 		end,
@@ -116,6 +123,9 @@ function World.new(sessionId: string?)
 			end,
 		},
 		settings = Config.possession,
+		isPlausible = function(body)
+			return not body.handle.doubted
+		end,
 		isClassPermitted = function(classId)
 			local class = Config.hostClasses[classId]
 			return classId ~= "Forbidden" and (not class or class.possessable)

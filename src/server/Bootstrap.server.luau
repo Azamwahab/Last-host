@@ -34,23 +34,38 @@ if devModule and devModule:IsA("ModuleScript") and Config.isTestFixture and RunS
 	devTest = (require :: any)(devModule)
 end
 
--- Players whose client has sent anything: its scripts run and it can show the game.
-local loaded: { [Player]: boolean } = {}
+-- Players whose client has sent anything: its scripts run.
+local heard: { [Player]: boolean } = {}
 local lifecycle: RunLifecycle.RunLifecycle
 
--- The infected start once a player controls a body and can see it, or after a limit.
+--[[
+	The infected and the clock start once a player's client reports that it sees and
+	controls its host. A client that runs but never reports is given a limited time, so a
+	lost rig cannot block the run. A silent client cannot see anything yet: it is waited for.
+]]
 local function wake(session: any)
 	task.spawn(function()
-		local deadline: number? = nil
-		while lifecycle.session == session and not session:isOver() do
+		local since: { [Player]: number } = {}
+		local warned = false
+		while lifecycle.session == session and not session:isSpent() do
 			for _, player in Players:GetPlayers() do
-				if session:phaseOf(player) == "Active" then
-					local limit = deadline or os.clock() + Config.run.clientWait
-					deadline = limit
-					if loaded[player] or os.clock() >= limit then
-						session.ai:setEnabled(true)
-						return
-					end
+				if session:phaseOf(player) ~= "Active" then
+					continue
+				end
+				local waited = os.clock() - (since[player] or os.clock())
+				since[player] = since[player] or os.clock()
+				if session:isReady(player) then
+					session:begin()
+					return
+				elseif waited >= Config.run.clientWait and not warned then
+					warned = true
+					warn(
+						`[LastHost] {player.Name}'s client has not reported ready for {Config.run.clientWait} s`
+					)
+				end
+				if waited >= Config.run.clientWait and heard[player] then
+					session:begin()
+					return
 				end
 			end
 			task.wait(READY_INTERVAL)
@@ -62,7 +77,7 @@ lifecycle = RunLifecycle.new({
 	settings = Config.run,
 	open = function()
 		local session = GameSession.new(HttpService:GenerateGUID(false), environment)
-		session.ai:setEnabled(false) -- nobody hunts a player who is still loading
+		session.ai:setEnabled(false) -- nobody hunts a player who cannot see yet
 		return session :: any
 	end,
 	populate = function(session)
@@ -71,7 +86,8 @@ lifecycle = RunLifecycle.new({
 			else Encounter.start(session, environment)
 	end,
 	ready = function(session)
-		if not devTest then
+		-- The test bench's fixtures stand still until the encounter is started.
+		if not devTest or devTest.startsEncounter() then
 			wake(session)
 		end
 	end,
@@ -88,13 +104,12 @@ lifecycle = RunLifecycle.new({
 local remotes = ReplicatedStorage:WaitForChild(PossessionProtocol.folderName)
 local restartRemote = remotes:WaitForChild(PossessionProtocol.restartName) :: RemoteEvent
 restartRemote.OnServerEvent:Connect(function(player: Player, payload: any)
-	loaded[player] = true
+	heard[player] = true
 	lifecycle:request(player, payload)
 end)
-
 local queryRemote = remotes:WaitForChild(PossessionProtocol.queryName) :: RemoteEvent
 queryRemote.OnServerEvent:Connect(function(player: Player)
-	loaded[player] = true
+	heard[player] = true
 end)
 
 if devTest then
@@ -107,7 +122,7 @@ local function onPlayerAdded(player: Player)
 end
 Players.PlayerAdded:Connect(onPlayerAdded)
 Players.PlayerRemoving:Connect(function(player)
-	loaded[player] = nil
+	heard[player] = nil
 	lifecycle:removePlayer(player)
 end)
 for _, player in Players:GetPlayers() do

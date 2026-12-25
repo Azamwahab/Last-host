@@ -174,6 +174,96 @@ for _, folder in { "Survivors", "Infected", "NavPoints", "Entrances" } do
 		expect(cell.reached, `{marker.name} can be walked to`)
 	end
 end
+-- Infected without a rig move only along these segments, so a body must fit all the way.
+local routes: { [string]: any } = {}
+for _, marker in markers("Routes") do
+	routes[marker.name] = marker
+end
+-- The surface a body stands on, not the ground below a kerb.
+local function standing(position: any): any
+	for _, height in { 1.1, 0.5, 0 } do
+		local cell = MapGeometry.spot(grid, position.X, height, position.Z)
+		if cell and cell.reached and cell.y < 1.2 then
+			return cell
+		end
+	end
+	return nil
+end
+local segments, connected, network = 0, {}, {}
+for name, marker in routes do
+	local from = at(marker)
+	local cell = standing(from)
+	expect(cell and math.abs(cell.y + ROOT - from.Y) < 0.1, `{name} stands on the street`)
+	network[name] = network[name] or {}
+	for _, other in (marker.attributes.Links or ""):split(" ") do
+		if other == "" then
+			continue
+		end
+		expect(routes[other], `{name} links to {other}`)
+		local to = at(routes[other])
+		local steps = math.ceil((to - from).Magnitude * 2)
+		local y = cell.y
+		for index = 0, steps do
+			local spot = MapGeometry.spot(
+				grid,
+				from.X + (to.X - from.X) * index / steps,
+				y,
+				from.Z + (to.Z - from.Z) * index / steps
+			)
+			assert(
+				spot and spot.reached and math.abs(spot.y - y) <= 1.2,
+				`FAILED: {name} to {other} is blocked after {index / 2} studs`
+			)
+			y = spot.y
+		end
+		segments += 1
+		network[other] = network[other] or {}
+		table.insert(network[name], other)
+		table.insert(network[other], name)
+	end
+end
+local open: { string }, met = { (next(routes)) :: any }, 0
+while #open > 0 do
+	local name = table.remove(open) :: string
+	if not connected[name] then
+		connected[name] = true
+		met += 1
+		for _, other in network[name] do
+			table.insert(open, other)
+		end
+	end
+end
+expect(met == #markers("Routes"), "every segment leads to every other")
+expect(segments > 60, `{segments} street segments`)
+
+-- Entrances and streets are lit: a working lamp in range with nothing in between. Says
+-- nothing about how bright Roblox makes them.
+local lamps: { any } = {}
+local function collectLamps(node: any)
+	for _, item in node.children or {} do
+		if item.className:find("Light$") and item.properties.Enabled ~= false then
+			table.insert(lamps, { at = at(node), range = item.properties.Range })
+		end
+		collectLamps(item)
+	end
+end
+collectLamps(map.root)
+for _, folder in { "Entrances", "Routes" } do
+	for _, marker in markers(folder) do
+		local head = at(marker) + Vector3.new(0, 1.5, 0)
+		local lit = false
+		for _, lamp in lamps do
+			local offset = lamp.at - head
+			lit = lit
+				or (
+					offset.Magnitude < lamp.range
+					and MapGeometry.ray(map, head, lamp.at - offset.Unit * 0.8) == nil
+				)
+		end
+		expect(lit, `{marker.name} is lit`)
+	end
+end
+
 -- Every accessible floor has room to move, not just a path across it.
 for _, floor in markers("Floors") do
 	local size, middle = floor.properties.Size, at(floor)

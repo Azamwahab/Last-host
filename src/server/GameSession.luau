@@ -1,17 +1,21 @@
 --!strict
--- Wires one session: registry, possession, players and engine signals. A session is never
--- reused; RunLifecycle replaces it.
+-- Wires one session: registry, possession, mission, players and engine signals. A session is
+-- never reused; RunLifecycle replaces it.
 
 local PhysicsService = game:GetService("PhysicsService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local AIHandoff = require("./Core/AIHandoff")
+local Consciousness = require("./Core/Consciousness")
 local Director = require("./Core/AI/Director")
 local CombatService = require("./Core/CombatService")
 local Environment = require("./Environment")
 local HostFactory = require("./Engine/HostFactory")
 local HostRegistry = require("./Core/HostRegistry")
+local Migration = require("./Core/Migration")
+local Mission = require("./Core/Mission")
+local MovementGuard = require("./Core/MovementGuard")
 local RobloxAI = require("./Engine/RobloxAI")
 local Population = require("./Core/Population")
 local PossessionService = require("./Core/PossessionService")
@@ -39,6 +43,9 @@ export type HostOptions = {
 
 local RECONCILE_INTERVAL = 1
 local HOST_GROUP = "LastHostHosts"
+local RIG_HEIGHT = 3 -- of a standing R15 root above its floor
+local CAMERA_SIDES = 6
+local CAMERA_PITCH = math.rad(18)
 
 local GameSession = {}
 GameSession.__index = GameSession
@@ -51,11 +58,17 @@ type Fields = {
 	combat: CombatService.CombatService,
 	ai: Director.Director,
 	stats: RunStats.RunStats,
+	mission: Mission.Mission,
 	population: Population.Population?,
+	migration: Migration.Migration?,
 	-- AI settings of this session alone; test tools may raise its limits.
 	settings: any,
 	-- Optional observer for test tools.
 	onDamage: ((report: CombatService.DamageReport) -> ())?,
+	_guard: MovementGuard.MovementGuard,
+	_views: { Vector3 },
+	_viewedAt: number,
+	_placed: number, -- infected at the start of the mission, where there is no population
 	_vitals: Vitals.Vitals,
 	-- Optional observer for test tools.
 	onEvent: ((consciousnessId: string, event: { [string]: any }) -> ())?,
@@ -127,6 +140,38 @@ function GameSession.new(id: string, environment: Environment.Environment): Game
 	local bodyEngine = RobloxBodies.newEngine(registry, function(consciousnessId)
 		return playerOf[consciousnessId]
 	end)
+	-- A player's host is where the guard says, not always where its client says.
+	local guard = MovementGuard.new(Config.movement)
+	local attach, detach, anchor = bodyEngine.attach, bodyEngine.detach, bodyEngine.anchor
+	bodyEngine.attach = function(consciousnessId, body)
+		attach(consciousnessId, body)
+		local at = anchor(body)
+		if at then
+			guard:trust(body.id, at.root, os.clock())
+		end
+	end
+	bodyEngine.detach = function(body)
+		guard:forget(body.id)
+		detach(body)
+	end
+	bodyEngine.anchor = function(body): Consciousness.Anchor?
+		local at = anchor(body)
+		if not at or guard:observe(body.id, at.root, os.clock()) then
+			return at
+		end
+		local last = guard:lastValid(body.id) or at.root
+		return { root = last, eye = { x = last.x, y = last.y + at.eye.y - at.root.y, z = last.z } }
+	end
+	local function count(faction: string): number
+		local living = 0
+		for _, body in registry:all() do
+			local class = Config.hostClasses[body.classId]
+			if body.state.health > 0 and class and class.faction == faction then
+				living += 1
+			end
+		end
+		return living
+	end
 	local stats = RunStats.new({
 		registry = registry,
 		factionOf = function(classId)
@@ -134,6 +179,9 @@ function GameSession.new(id: string, environment: Environment.Environment): Game
 			return class and class.faction
 		end,
 		contributionShare = Config.run.contributionShare,
+		survivors = function()
+			return count("Human")
+		end,
 		now = os.clock,
 	})
 	local possession = PossessionService.new({
@@ -156,7 +204,36 @@ function GameSession.new(id: string, environment: Environment.Environment): Game
 				self.onEvent(consciousnessId, event)
 			end
 		end,
+		mission = function()
+			return self.mission:summary()
+		end,
+		isPlausible = function(body)
+			local at = anchor(body)
+			return at ~= nil and guard:observe(body.id, at.root, os.clock())
+		end,
 		log = log,
+	})
+	local mission = Mission.new({
+		duration = Config.mission.duration,
+		now = os.clock,
+		standing = function()
+			return possession:standing()
+		end,
+		infected = function()
+			local population = self.population
+			if population then
+				local counts = population:counts()
+				return { total = counts.total, left = counts.total - counts.dead }
+			end
+			return { total = self._placed, left = count("Infected") }
+		end,
+		ended = function(state, cause)
+			if state == "Completed" then
+				-- Nothing may hurt the host behind the result.
+				director:setEnabled(false)
+				possession:completeAll(cause)
+			end
+		end,
 	})
 
 	local vitals = Vitals.new({
@@ -283,9 +360,15 @@ function GameSession.new(id: string, environment: Environment.Environment): Game
 			combat = combat,
 			ai = director,
 			stats = stats,
+			mission = mission,
 			population = nil,
+			migration = nil,
 			settings = settings,
 			onDamage = nil,
+			_guard = guard,
+			_views = {},
+			_viewedAt = -1,
+			_placed = 0,
 			_vitals = vitals,
 			onEvent = nil,
 			_hosts = hosts,
@@ -340,9 +423,29 @@ function GameSession.new(id: string, environment: Environment.Environment): Game
 			end
 		end)
 	end
+	local toldAt, toldLeft = 0, 0
 	every(Config.combat.updateInterval, function()
-		possession:update()
+		possession:update() -- expired rescues first, the mission after them
 		combat:update()
+		for _, body in registry:all() do
+			if body.controller.kind == "Player" then
+				local at = anchor(body)
+				if at then
+					guard:observe(body.id, at.root, os.clock())
+				end
+			end
+		end
+		mission:update()
+		if mission.state == "Running" then
+			local left, since = mission:summary().infectedLeft, os.clock() - toldAt
+			if
+				since >= Config.mission.syncInterval
+				or (left ~= toldLeft and since >= Config.mission.countInterval)
+			then
+				toldAt, toldLeft = os.clock(), left
+				possession:broadcast("Mission")
+			end
+		end
 	end)
 	every(settings.updateInterval, function()
 		director:update()
@@ -350,6 +453,9 @@ function GameSession.new(id: string, environment: Environment.Environment): Game
 	every(Config.population.updateInterval, function()
 		-- While the AI waits for the player, the population does not change either.
 		if self.population and director:isEnabled() then
+			if self.migration then
+				self.migration:update(self.population:records())
+			end
 			self.population:update()
 		end
 	end)
@@ -364,6 +470,34 @@ function GameSession.isOver(self: GameSession): boolean
 	return self._closed or self._aborted
 end
 
+-- Not a place to start a run in: over, or its mission has begun.
+function GameSession.isSpent(self: GameSession): boolean
+	return self:isOver() or self.mission.state ~= "Waiting"
+end
+
+-- The players can see and act: the infected start, and so does the clock. Only once.
+function GameSession.begin(self: GameSession)
+	if self:isOver() or self.mission.state ~= "Waiting" then
+		return
+	end
+	self._placed = 0
+	for _, body in self.registry:all() do
+		if body.state.health > 0 and Config.hostClasses[body.classId].faction == "Infected" then
+			self._placed += 1
+		end
+	end
+	self.mission:start()
+	self.stats:missionStarted()
+	self.ai:setEnabled(true)
+	self.possession:broadcast("Mission")
+end
+
+-- Whether this player's client sees and controls its host in this session.
+function GameSession.isReady(self: GameSession, player: Player): boolean
+	local consciousnessId = self._consciousnessOf[player]
+	return consciousnessId ~= nil and self.possession:isReady(consciousnessId)
+end
+
 local function playerPositions(self: GameSession): { Vector3 }
 	local positions: { Vector3 } = {}
 	for _, player in self._playerOf do
@@ -376,13 +510,44 @@ local function playerPositions(self: GameSession): { Vector3 }
 	return positions
 end
 
--- Whether any player could see something of an infected's size at this place.
-local function isVisible(self: GameSession, point: Vector3): boolean
+local function sightParams(self: GameSession): RaycastParams
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = { self._hosts }
 	params.IgnoreWater = true
+	return params
+end
+
+--[[
+	Where a player may be looking from: its host's head, and the places a third-person
+	camera can take around it, as far as walls allow. The server does not know the camera
+	and does not ask the client, so it assumes all of them. Kept for a moment, because many
+	places are tested in a row.
+]]
+local function viewpoints(self: GameSession): { Vector3 }
+	if os.clock() - self._viewedAt < Config.population.updateInterval / 2 then
+		return self._views
+	end
+	local params = sightParams(self)
+	local reach = Config.presentation.maxZoom
+	local list: { Vector3 } = {}
 	for _, eye in playerPositions(self) do
+		table.insert(list, eye)
+		for index = 0, CAMERA_SIDES - 1 do
+			local turn = CFrame.Angles(0, index / CAMERA_SIDES * 2 * math.pi, 0)
+			local offset = (turn * CFrame.Angles(CAMERA_PITCH, 0, 0)).LookVector * reach
+			local wall = workspace:Raycast(eye, offset, params)
+			table.insert(list, if wall then wall.Position - offset.Unit else eye + offset)
+		end
+	end
+	self._views, self._viewedAt = list, os.clock()
+	return list
+end
+
+-- Whether any player could see something of an infected's size at this place.
+local function isVisible(self: GameSession, point: Vector3): boolean
+	local params = sightParams(self)
+	for _, eye in viewpoints(self) do
 		for _, height in { 1.5, -2 } do
 			local target = point + Vector3.new(0, height, 0)
 			if not workspace:Raycast(eye, target - eye, params) then
@@ -395,6 +560,35 @@ end
 
 local function toVector3(value: { x: number, y: number, z: number }): Vector3
 	return Vector3.new(value.x, value.y, value.z)
+end
+
+local function toVecs(list: { Vector3 }): { { x: number, y: number, z: number } }
+	local result = {}
+	for _, position in list do
+		table.insert(result, { x = position.X, y = position.Y, z = position.Z })
+	end
+	return result
+end
+
+-- Nobody alive stands where a rig is about to appear.
+local function isClear(self: GameSession, point: Vector3): boolean
+	for _, body in self.registry:all() do
+		local root = body.state.health > 0 and (body.handle :: Model):FindFirstChild("HumanoidRootPart")
+		if
+			root
+			and root:IsA("BasePart")
+			and (root.Position - point).Magnitude < Config.population.clearRadius
+		then
+			return false
+		end
+	end
+	return true
+end
+
+-- On a kerb a record walks at the height between both sides; a rig stands on the ground.
+local function onGround(self: GameSession, point: Vector3): Vector3
+	local ground = workspace:Raycast(point, Vector3.new(0, -RIG_HEIGHT * 2, 0), sightParams(self))
+	return if ground then ground.Position + Vector3.new(0, RIG_HEIGHT, 0) else point
 end
 
 --[[
@@ -429,15 +623,17 @@ function GameSession.startPopulation(
 		end,
 		now = os.clock,
 		focus = function()
-			local focus = self.ai:alerts()
+			local focus, fights = self.ai:alerts(), self.ai:fights()
+			table.move(fights, 1, #fights, #focus + 1, focus)
 			local players = playerPositions(self)
-			for _, position in if #players > 0 then players else { self._environment.spawn } do
-				table.insert(focus, { x = position.X, y = position.Y, z = position.Z })
-			end
-			return focus
+			local near = toVecs(if #players > 0 then players else { self._environment.spawn })
+			return table.move(near, 1, #near, #focus + 1, focus)
 		end,
 		isVisible = function(point)
 			return isVisible(self, toVector3(point))
+		end,
+		isClear = function(point)
+			return isClear(self, toVector3(point))
 		end,
 		isBusy = function(bodyId)
 			return self.ai:isEngaged(bodyId)
@@ -457,7 +653,7 @@ function GameSession.startPopulation(
 		end,
 		create = function(record)
 			task.spawn(function()
-				local body = self:spawnHost("Walker", toVector3(record.position), {
+				local body = self:spawnHost("Walker", onGround(self, toVector3(record.position)), {
 					health = record.health,
 					facing = record.facing,
 					appearanceId = record.appearanceId,
@@ -480,6 +676,26 @@ function GameSession.startPopulation(
 		log = log,
 	}, spawns)
 	self.population = population
+	local streets = self._environment.streets
+	self.migration = if streets
+		then Migration.new({
+			settings = Config.migration,
+			streets = streets,
+			now = os.clock,
+			disturbances = function()
+				return self.ai:alerts()
+			end,
+			players = function()
+				return toVecs(playerPositions(self))
+			end,
+			isVisible = function(point)
+				return isVisible(self, toVector3(point))
+			end,
+			canWalk = function(from, to)
+				return RobloxAI.canWalk(self._hosts, toVector3(from), toVector3(to))
+			end,
+		})
+		else nil
 	return population
 end
 
@@ -657,7 +873,7 @@ end
 function GameSession.clearNpcs(self: GameSession)
 	if self.population then
 		self.population:close()
-		self.population = nil
+		self.population, self.migration = nil, nil
 	end
 	for _, body in self.registry:all() do
 		local used = false

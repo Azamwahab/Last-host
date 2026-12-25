@@ -12,6 +12,7 @@ export type Layout = {
 	scale: number,
 	host: Rect,
 	equipment: Rect,
+	objective: Rect, -- always at the top, except during a rescue
 	target: Rect,
 	notice: Rect,
 	possess: Rect,
@@ -21,9 +22,9 @@ export type Layout = {
 	fire: Rect,
 	reload: Rect,
 	switch: Rect,
-	emergency: Rect, -- replaces the top of the target column while a rescue runs
-	failure: Rect,
-	restart: Rect, -- inside failure
+	emergency: Rect, -- replaces the objective while a rescue runs
+	result: Rect,
+	restart: Rect, -- inside result
 }
 
 local Layout = {}
@@ -76,11 +77,13 @@ function Layout.compute(width: number, height: number, touch: boolean, emergency
 
 	local alertW, alertH = s(300), s(64)
 	local alert = { x = (width - alertW) / 2, y = margin, w = alertW, h = alertH }
-	local target = { x = (width - targetW) / 2, y = margin, w = targetW, h = targetH }
+	local objective = { x = (width - targetW) / 2, y = margin, w = targetW, h = s(44) }
+	local target = { x = (width - targetW) / 2, y = margin + s(44) + s(6), w = targetW, h = targetH }
 	if emergency then
 		target.y = alert.y + alertH + s(6)
 	elseif touch and target.x < host.x + host.w + s(8) then
 		target.x = width - margin - targetW
+		objective.x = target.x
 	end
 	local noticeW, noticeH = s(280), s(32)
 	local notice = { x = (width - noticeW) / 2, y = target.y + targetH + s(8), w = noticeW, h = noticeH }
@@ -89,12 +92,12 @@ function Layout.compute(width: number, height: number, touch: boolean, emergency
 	end
 
 	local restartH = math.max(MIN_TOUCH, s(52))
-	local failureW, failureH = s(380), s(212) + restartH
-	local failure = { x = (width - failureW) / 2, y = (height - failureH) / 2, w = failureW, h = failureH }
+	local resultW, resultH = s(380), s(264) + restartH
+	local result = { x = (width - resultW) / 2, y = (height - resultH) / 2, w = resultW, h = resultH }
 	local restartW = s(220)
 	local restart = {
 		x = (width - restartW) / 2,
-		y = failure.y + failureH - s(16) - restartH,
+		y = result.y + resultH - s(16) - restartH,
 		w = restartW,
 		h = restartH,
 	}
@@ -103,6 +106,7 @@ function Layout.compute(width: number, height: number, touch: boolean, emergency
 		scale = scale,
 		host = host,
 		equipment = equipment,
+		objective = objective,
 		target = target,
 		notice = notice,
 		possess = possess,
@@ -112,7 +116,7 @@ function Layout.compute(width: number, height: number, touch: boolean, emergency
 		reload = reload,
 		switch = switch,
 		emergency = alert,
-		failure = failure,
+		result = result,
 		restart = restart,
 	}
 end

@@ -9,18 +9,31 @@
 
 local HostRegistry = require("./HostRegistry")
 
-export type Summary = { survivedSeconds: number, possessions: number, infectedDefeated: number }
+export type Summary = {
+	survivedSeconds: number,
+	possessions: number, -- without rescues
+	rescues: number,
+	infectedDefeated: number,
+	survivors: number,
+}
 
 export type Dependencies = {
 	registry: HostRegistry.HostRegistry,
 	factionOf: (classId: string) -> string?,
 	contributionShare: number,
+	survivors: () -> number, -- humans alive now
 	now: () -> number,
 }
 
 export type Damage = { attackerId: string, targetId: string, applied: number, killed: boolean }
 
-type Record = { startedAt: number?, possessions: number, infectedDefeated: number, settled: Summary? }
+type Record = {
+	startedAt: number?,
+	possessions: number,
+	rescues: number,
+	infectedDefeated: number,
+	settled: Summary?,
+}
 
 local RunStats = {}
 RunStats.__index = RunStats
@@ -28,13 +41,14 @@ RunStats.__index = RunStats
 type Fields = {
 	_deps: Dependencies,
 	_records: { [string]: Record },
+	_missionAt: number?,
 	-- Target body -> consciousness -> health removed while in direct control.
 	_dealt: { [string]: { [string]: number } },
 }
 export type RunStats = typeof(setmetatable({} :: Fields, RunStats))
 
 function RunStats.new(deps: Dependencies): RunStats
-	return setmetatable({ _deps = deps, _records = {}, _dealt = {} } :: Fields, RunStats)
+	return setmetatable({ _deps = deps, _records = {}, _missionAt = nil, _dealt = {} } :: Fields, RunStats)
 end
 
 local function recordOf(self: RunStats, consciousnessId: string): Record
@@ -42,9 +56,15 @@ local function recordOf(self: RunStats, consciousnessId: string): Record
 	if existing then
 		return existing
 	end
-	local record: Record = { startedAt = nil, possessions = 0, infectedDefeated = 0, settled = nil }
+	local record: Record =
+		{ startedAt = nil, possessions = 0, rescues = 0, infectedDefeated = 0, settled = nil }
 	self._records[consciousnessId] = record
 	return record
+end
+
+-- The objective began. Time spent waiting for it does not count as survived.
+function RunStats.missionStarted(self: RunStats)
+	self._missionAt = self._deps.now()
 end
 
 -- First control of a body starts the clock; later calls change nothing.
@@ -53,9 +73,13 @@ function RunStats.started(self: RunStats, consciousnessId: string)
 	record.startedAt = record.startedAt or self._deps.now()
 end
 
-function RunStats.possessed(self: RunStats, consciousnessId: string)
+function RunStats.possessed(self: RunStats, consciousnessId: string, rescue: boolean)
 	local record = recordOf(self, consciousnessId)
-	if not record.settled then
+	if record.settled then
+		return
+	elseif rescue then
+		record.rescues += 1
+	else
 		record.possessions += 1
 	end
 end
@@ -121,10 +145,16 @@ function RunStats.settle(self: RunStats, consciousnessId: string): Summary
 	if existing then
 		return existing
 	end
+	local since = record.startedAt
+	if since then
+		since = math.max(since, self._missionAt or since)
+	end
 	local settled: Summary = {
-		survivedSeconds = if record.startedAt then math.max(0, self._deps.now() - record.startedAt) else 0,
+		survivedSeconds = if since then math.max(0, self._deps.now() - since) else 0,
 		possessions = record.possessions,
+		rescues = record.rescues,
 		infectedDefeated = record.infectedDefeated,
+		survivors = self._deps.survivors(),
 	}
 	record.settled = settled
 	return settled

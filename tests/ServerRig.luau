@@ -63,16 +63,26 @@ local function start(options: any): any
 	end
 	e.boot()
 	rig.player = e.join("p1")
-	if not options.silent then
+	-- A silent client has not started: it neither sends nor reacts.
+	rig.silent = options.silent == true
+	function rig.wake()
+		rig.silent = false
 		rig.client:start()
+		e.drain()
 	end
-	e.drain()
+	if not rig.silent then
+		rig.wake()
+	end
 	function rig.run(seconds: number)
 		local finish = e.time + seconds
 		while e.time < finish - 1e-6 do
 			e.advance(math.min(0.1, finish - e.time))
 			local character = rig.player.Character
-			rig.client:update(if character then character:GetAttribute("BodyId") else nil, false)
+			local bodyId = if character then character:GetAttribute("BodyId") else nil
+			if not rig.silent then
+				-- options.blind: the client runs, but its host's rig never arrives.
+				rig.client:update(if options.blind then nil else bodyId, false)
+			end
 			e.drain()
 		end
 	end

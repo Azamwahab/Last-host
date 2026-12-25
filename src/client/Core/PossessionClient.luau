@@ -7,7 +7,7 @@
 	react to the notifications it raises.
 
 	During an emergency targeting is always open and is judged by the server from where the
-	host died. The countdown here is an estimate for display and never decides anything.
+	host died. The countdowns here are estimates for display and never decide anything.
 ]]
 
 export type Settings = {
@@ -16,6 +16,7 @@ export type Settings = {
 	requestTimeout: number,
 	syncRetry: number,
 	idleSyncRetry: number,
+	readyRetry: number,
 	mismatchGrace: number,
 	emergencySyncRetry: number,
 	emergencyRequestTimeout: number,
@@ -37,8 +38,16 @@ export type Vec = { x: number, y: number, z: number }
 
 export type Emergency = { id: string, bodyId: string, endsAt: number, window: number }
 
-export type Failure =
-	{ cause: string, survivedSeconds: number, possessions: number, infectedDefeated: number }
+export type Result = {
+	cause: string,
+	survivedSeconds: number,
+	possessions: number,
+	rescues: number,
+	infectedDefeated: number,
+	survivors: number,
+}
+
+export type Mission = { state: string, endsAt: number, infectedLeft: number }
 
 export type Notification =
 	{ kind: "transferStarted", targetId: string }
@@ -73,14 +82,15 @@ export type Targeting = {
 export type State = {
 	sessionId: string?,
 	revision: number,
-	phase: string, -- "Syncing", "Disembodied", "Active", "Faulted", "Emergency" or "Failed"
+	phase: string, -- "Syncing", "Disembodied", "Active", "Faulted", "Emergency", "Failed" or "Completed"
 	body: Summary?,
 	hadBody: boolean, -- false until a first host has been controlled
 	cooldownEndsAt: number,
 	pending: { requestId: number, targetId: string, sentAt: number }?,
 	targeting: Targeting,
 	emergency: Emergency?,
-	failure: Failure?,
+	result: Result?,
+	mission: Mission?,
 	restartSentAt: number?, -- waiting for the next session
 	notice: { code: string, expiresAt: number }?,
 	lastRequest: { [string]: any }?,
@@ -97,6 +107,7 @@ type Fields = {
 	_nextRequestId: number,
 	_nextQueryId: number,
 	_nextSyncAt: number,
+	_nextReadyAt: number,
 	_mismatchSince: number?,
 	_retired: { [string]: boolean }, -- sessions replaced by a restart
 }
@@ -129,7 +140,8 @@ function PossessionClient.new(deps: Dependencies): PossessionClient
 				pending = nil,
 				targeting = closedTargeting(),
 				emergency = nil,
-				failure = nil,
+				result = nil,
+				mission = nil,
 				restartSentAt = nil,
 				notice = nil,
 				lastRequest = nil,
@@ -138,6 +150,7 @@ function PossessionClient.new(deps: Dependencies): PossessionClient
 			_nextRequestId = 1,
 			_nextQueryId = 1,
 			_nextSyncAt = 0,
+			_nextReadyAt = 0,
 			_mismatchSince = nil,
 			_retired = {},
 		} :: Fields,
@@ -153,6 +166,13 @@ end
 function PossessionClient.emergencyRemaining(self: PossessionClient): number?
 	local emergency = self.state.emergency
 	return if emergency then math.max(0, emergency.endsAt - self._deps.now()) else nil
+end
+
+-- Estimated seconds left to survive, or nil before the server has said anything. The clock
+-- stands still until the mission runs and after it is over.
+function PossessionClient.missionRemaining(self: PossessionClient): number?
+	local mission = self.state.mission
+	return if mission then math.max(0, mission.endsAt - self._deps.now()) else nil
 end
 
 local function setNotice(self: PossessionClient, code: string)
@@ -336,10 +356,15 @@ function PossessionClient.isRestarting(self: PossessionClient): boolean
 	return self.state.restartSentAt ~= nil
 end
 
--- Asks for a new run. Only a failed run has one, and only one request waits at a time.
+-- The run has ended for this player, one way or the other.
+function PossessionClient.isOver(self: PossessionClient): boolean
+	return self.state.phase == "Failed" or self.state.phase == "Completed"
+end
+
+-- Asks for a new run. Only a finished run has one, and only one request waits at a time.
 function PossessionClient.restart(self: PossessionClient): boolean
 	local state = self.state
-	if state.phase ~= "Failed" or state.restartSentAt or not state.sessionId then
+	if not self:isOver() or state.restartSentAt or not state.sessionId then
 		return false
 	end
 	state.restartSentAt = self._deps.now()
@@ -371,6 +396,20 @@ local function applyEmergency(self: PossessionClient, data: any)
 	end
 end
 
+local function applyMission(self: PossessionClient, data: any)
+	local state = self.state
+	if type(data) ~= "table" then
+		return
+	end
+	local endsAt = self._deps.now() + data.remaining
+	local known = state.mission
+	-- Small differences are network delay; following them would make the clock stutter.
+	if known and known.state == data.state and math.abs(known.endsAt - endsAt) < 0.5 then
+		endsAt = known.endsAt
+	end
+	state.mission = { state = data.state, endsAt = endsAt, infectedLeft = data.infectedLeft }
+end
+
 local function applyState(self: PossessionClient, event: any)
 	local state = self.state
 	local previous = if state.body
@@ -385,8 +424,8 @@ local function applyState(self: PossessionClient, event: any)
 	state.hadBody = state.hadBody or state.body ~= nil
 	state.cooldownEndsAt = self._deps.now() + event.cooldownRemaining
 	applyEmergency(self, if event.phase == "Emergency" then event.emergency else nil)
-	state.failure = if event.phase == "Failed" then event.failure else nil
-	if state.phase ~= "Failed" then
+	state.result = if self:isOver() then event.result else nil
+	if not self:isOver() then
 		state.restartSentAt = nil
 	end
 
@@ -399,7 +438,7 @@ local function applyState(self: PossessionClient, event: any)
 		self._mismatchSince = nil
 		self._deps.notify({ kind = "controlChanged", bodyId = current, previousBodyId = previous })
 	end
-	local lost = state.phase == "Emergency" or state.phase == "Failed"
+	local lost = state.phase == "Emergency" or self:isOver()
 	if lost and (state.phase ~= previousPhase or state.emergency ~= previousEmergency) then
 		self._deps.notify({
 			kind = "disembodied",
@@ -451,11 +490,19 @@ function PossessionClient.handle(self: PossessionClient, event: any)
 		state.lastRequest = nil
 		state.hadBody = false
 		state.emergency = nil
-		state.failure = nil
+		state.result = nil
+		state.mission = nil
 		state.restartSentAt = nil
 		state.targeting = closedTargeting()
 		self._nextRequestId = 1
 		self._mismatchSince = nil
+	end
+
+	if event.revision >= state.revision then
+		applyMission(self, event.mission)
+	end
+	if event.type == "Mission" then
+		return
 	end
 
 	if event.type == "Targets" then
@@ -525,7 +572,7 @@ function PossessionClient.handle(self: PossessionClient, event: any)
 		if event.code == "StaleRequest" then
 			missed = true -- another sender used the sequence; learn where it is
 		end
-	elseif event.type == "ControlLost" or event.type == "EmergencyStarted" or event.type == "RunFailed" then
+	elseif event.type == "ControlLost" or event.type == "EmergencyStarted" or self:isOver() then
 		if state.pending then
 			-- Meant for the control that just ended; the server will refuse it.
 			state.pending = nil
@@ -541,9 +588,31 @@ function PossessionClient.handle(self: PossessionClient, event: any)
 	end
 end
 
--- Call several times a second. characterBodyId is the rig the engine says is ours;
--- hostDead is true if that rig is seen dead here.
-function PossessionClient.update(self: PossessionClient, characterBodyId: string?, hostDead: boolean?)
+-- Tells the server that the player can see and act, until it answers with a started run.
+local function reportReady(self: PossessionClient, characterBodyId: string?, now: number)
+	local state = self.state
+	local waiting = state.mission and state.mission.state == "Waiting"
+	if
+		waiting
+		and state.phase == "Active"
+		and state.body
+		and characterBodyId == state.body.bodyId
+		and now >= self._nextReadyAt
+	then
+		self._nextReadyAt = now + self._deps.settings.readyRetry
+		self._deps.sendQuery({ kind = "Ready", queryId = nextQueryId(self), sessionId = state.sessionId })
+	end
+end
+
+-- Call several times a second. characterBodyId is the rig the engine says is ours, given
+-- only once it is really in the world; hostDead is true if that rig is seen dead here;
+-- loading is true while the place itself is still arriving.
+function PossessionClient.update(
+	self: PossessionClient,
+	characterBodyId: string?,
+	hostDead: boolean?,
+	loading: boolean?
+)
 	local state, settings, now = self.state, self._deps.settings, self._deps.now()
 
 	if state.notice and now >= state.notice.expiresAt then
@@ -564,6 +633,9 @@ function PossessionClient.update(self: PossessionClient, characterBodyId: string
 		self:requestSync()
 	end
 
+	if not loading then
+		reportReady(self, characterBodyId, now)
+	end
 	if state.phase ~= "Active" then
 		if now >= self._nextSyncAt then
 			self:requestSync()

@@ -4,7 +4,7 @@
 
 local Config = {
 	projectName = "LAST HOST",
-	candidateId = "P2-VISUAL-01",
+	candidateId = "P2-PROTOTYPE-REVIEW-01",
 	-- Confirmed creator decision: standard R15 humans and regular infected.
 	requiredRig = "R15",
 	-- Isolated test fixture: no DataStores, products or live services.
@@ -29,9 +29,39 @@ local Config = {
 	-- One playable run of the fixed encounter.
 	run = {
 		restartInterval = 0.5, -- seconds between restart requests from one player
-		clientWait = 12, -- at most this long before the infected start, for a client still loading
+		clientWait = 30, -- for a client that has started but never reports that it sees its host
 		startTimeout = 45, -- a run that has not loaded by then fails instead of hanging
 		contributionShare = 0.25, -- of max health a player must deal for credit, unless they land the kill
+	},
+
+	-- Records without a rig walk along the map's street segments toward gunfire.
+	migration = {
+		speed = 8, -- studs per second, a little slower than a chase
+		hearingDistance = 170,
+		attentionSeconds = 25,
+		joinDistance = 36,
+		joinLevel = 1.5,
+		joinRetry = 30,
+		joinChecks = 4, -- walk checks per update, for everyone together
+		standoff = 45, -- studs from any player
+		spacing = 4,
+		maxMoves = 24, -- records moved per update
+	},
+
+	-- Survive the Outbreak, the temporary objective of the prototype.
+	mission = {
+		duration = 300, -- seconds, from the moment the player can act
+		syncInterval = 10, -- between updates to clients
+		countInterval = 1, -- sooner than that if the number of infected left has changed
+	},
+
+	-- How far a player's host may seem to move before its position is doubted. Generous on
+	-- purpose: it only limits possession and rescues, and heals by itself.
+	movement = {
+		speed = 26, -- studs per second; a host walks 16
+		rise = 30, -- studs per second upward
+		slack = 8, -- studs always allowed
+		reserve = 1, -- seconds of unused movement kept for late updates
 	},
 
 	-- Client behavior, in seconds. The server enforces nothing here.
@@ -40,6 +70,7 @@ local Config = {
 		targetRefresh = 0.5,
 		requestTimeout = 3,
 		syncRetry = 1,
+		readyRetry = 1, -- while the mission waits for this client
 		idleSyncRetry = 3, -- while no body is controlled
 		emergencySyncRetry = 1, -- while disembodied after a death
 		emergencyRequestTimeout = 1,
@@ -162,6 +193,7 @@ local Config = {
 		reducedPathInterval = 4,
 		reducedSightChecks = 1,
 		attackSlots = 8, -- infected attacking one target at the same moment
+		fightSeconds = 5, -- how long a hit on a human counts as a fight
 		maxCorpses = 10,
 		corpseSeconds = 20,
 		noiseSeconds = 4,
@@ -191,6 +223,10 @@ local Config = {
 			wanderRadius = 12,
 			windup = 0.6,
 			recovery = 0.6,
+			-- One that finds every attack place taken moves around the target meanwhile.
+			circleRadius = 5.5,
+			circleSpeed = 7,
+			circleSeconds = 0.9,
 			loseSightSeconds = 4,
 			memorySeconds = 6, -- how long damage keeps drawing it
 			damageForFullThreat = 20,
@@ -226,6 +262,8 @@ local Config = {
 		maxActivationsPerUpdate = 3,
 		maxDeactivationsPerUpdate = 2,
 		retrySeconds = 5, -- after a rig could not be made, longer each time
+		approachBonus = 25, -- studs of advantage for a record on its way to a fight
+		clearRadius = 2.5, -- no rig appears this close to somebody
 		stressLimit = 100, -- the most rigs a developer stress preset may ask for
 	},
 

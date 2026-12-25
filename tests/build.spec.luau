@@ -91,7 +91,7 @@ expect(cityParts > 1000, "with its parts")
 for name, value in authored.attributes do
 	expect(city:GetAttribute(name) == value, `map attribute {name}`)
 end
-for _, name in { "Survivors", "Infected", "Zones", "Entrances", "Floors", "NavPoints" } do
+for _, name in { "Survivors", "Infected", "Zones", "Entrances", "Floors", "NavPoints", "Routes" } do
 	expect(#find(city, Config.urban.descriptorName, name):GetChildren() > 0, `descriptor {name}`)
 end
 for _, item in find(city, Config.urban.descriptorName):GetDescendants() do
@@ -120,7 +120,18 @@ local server = find(game:GetService("ServerScriptService"), "LastHostServer", "B
 expect(server.ClassName == "Script", "server bootstrap is a Script")
 local serverRoot = find(game:GetService("ServerScriptService"), "LastHostServer")
 for _, path in
-	{ "Environment", "Encounter", "GameSession", "Core/Population", "Core/AI/Tiers", "Engine/HostFactory" }
+	{
+		"Environment",
+		"Encounter",
+		"GameSession",
+		"Core/Population",
+		"Core/Mission",
+		"Core/Migration",
+		"Core/Streets",
+		"Core/MovementGuard",
+		"Core/AI/Tiers",
+		"Engine/HostFactory",
+	}
 do
 	local module = find(serverRoot, table.unpack(path:split("/")))
 	expect(module.Source == fs.readFile(`src/server/{path}.luau`), path .. " matches source")

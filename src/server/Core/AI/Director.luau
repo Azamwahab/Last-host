@@ -65,6 +65,7 @@ type Fields = {
 	_deps: Dependencies,
 	_agents: { [string]: Agent },
 	_noises: { Types.Noise },
+	_fights: { [string]: number }, -- humans and when they were last hurt
 	_corpses: { [string]: number },
 	_faults: { [string]: boolean },
 	_positions: { [string]: Vec.Vec },
@@ -146,12 +147,15 @@ local function noiseFor(self: Director, agent: Agent, range: number): Types.Nois
 end
 
 -- Hitting one target from every side at once would be neither fair nor readable.
+local function hasFreePlace(self: Director, targetId: string): boolean
+	return (self._attackers[targetId] or 0) < self._deps.settings.attackSlots
+end
+
 local function mayAttack(self: Director, targetId: string): boolean
-	local count = self._attackers[targetId] or 0
-	if count >= self._deps.settings.attackSlots then
+	if not hasFreePlace(self, targetId) then
 		return false
 	end
-	self._attackers[targetId] = count + 1
+	self._attackers[targetId] = (self._attackers[targetId] or 0) + 1
 	return true
 end
 
@@ -164,6 +168,7 @@ function Director.new(deps: Dependencies): Director
 			_deps = deps,
 			_agents = {},
 			_noises = {},
+			_fights = {},
 			_corpses = {},
 			_faults = {},
 			_positions = {},
@@ -202,6 +207,9 @@ function Director.new(deps: Dependencies): Director
 		reach = deps.engine.reach,
 		mayAttack = function(targetId)
 			return mayAttack(self, targetId)
+		end,
+		hasFreePlace = function(targetId)
+			return hasFreePlace(self, targetId)
 		end,
 		clearPath = deps.engine.clearPath,
 		noiseFor = function(agent, range)
@@ -261,6 +269,8 @@ function Director.start(self: Director, body: Body, lease: AIHandoff.Lease)
 		nextReachAt = 0,
 		windupEndsAt = nil,
 		recoverUntil = nil,
+		circleUntil = 0,
+		circleSide = if self._spawned % 2 == 0 then 1 else -1,
 	}
 	self._agents[body.id] = agent
 	self._nextTiersAt = 0
@@ -302,11 +312,15 @@ function Director.shot(self: Director, body: Body)
 end
 
 function Director.damaged(self: Director, attackerId: string, targetId: string, amount: number)
+	local now = self._deps.now()
+	local target = self._deps.registry:get(targetId)
+	if target and amount > 0 and faction(self, target) == "Human" then
+		self._fights[targetId] = now -- a player's host has no agent, but counts too
+	end
 	local agent = self._agents[targetId]
 	if not agent then
 		return
 	end
-	local now = self._deps.now()
 	local entry = agent.hurtBy[attackerId]
 	local recent = entry ~= nil and now - entry.at <= self._deps.settings.walker.memorySeconds
 	agent.hurtBy[attackerId] = { amount = amount + (if recent and entry then entry.amount else 0), at = now }
@@ -689,6 +703,21 @@ function Director.alerts(self: Director): { Vec.Vec }
 	for _, noise in self._noises do
 		if self._deps.now() - noise.at <= self._deps.settings.noiseSeconds then
 			table.insert(list, noise.position)
+		end
+	end
+	return list
+end
+
+-- Where humans, played or not, have been hurt a moment ago and are still alive.
+function Director.fights(self: Director): { Vec.Vec }
+	local list: { Vec.Vec } = {}
+	for bodyId, at in self._fights do
+		local body = self._deps.registry:get(bodyId)
+		local position = if body and body.state.health > 0 then self._deps.engine.position(body) else nil
+		if position and self._deps.now() - at <= self._deps.settings.fightSeconds then
+			table.insert(list, position)
+		else
+			self._fights[bodyId] = nil
 		end
 	end
 	return list

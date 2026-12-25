@@ -441,7 +441,8 @@ test("HUD layout keeps clear of itself and the default touch controls", function
 	local function overlap(a: any, b: any): boolean
 		return a.x < b.x + b.w and b.x < a.x + a.w and a.y < b.y + b.h and b.y < a.y + a.h
 	end
-	local desktopNames = { "host", "equipment", "target", "notice", "possess", "cycle", "cancel" }
+	local desktopNames =
+		{ "objective", "host", "equipment", "target", "notice", "possess", "cycle", "cancel" }
 	local touchNames = table.clone(desktopNames)
 	for _, name in { "fire", "reload", "switch" } do
 		table.insert(touchNames, name)

@@ -10,6 +10,9 @@
 	deadline it may possess another body, judged from where the server saw the host die.
 	The dead body is never controlled again. Without a rescue the run fails.
 
+	A run ends once for each consciousness, as Failed or as Completed. Mission decides when
+	it is completed; this service only refuses to complete anyone who is still dying.
+
 	Engine access goes through the injected Engine table; tests supply a double.
 ]]
 
@@ -61,6 +64,10 @@ export type Dependencies = {
 	isClassPermitted: (classId: string) -> boolean,
 	now: () -> number,
 	emit: (consciousnessId: string, event: { [string]: any }) -> (),
+	-- The objective as shown to clients, added to every event.
+	mission: (() -> any)?,
+	-- False while the server doubts where a player's client says its host is.
+	isPlausible: ((body: Body) -> boolean)?,
 	log: (string) -> (),
 }
 
@@ -198,7 +205,8 @@ local function send(self: PossessionService, who: Consciousness, event: { [strin
 			anchor = emergency.anchor.root,
 		}
 		else nil
-	event.failure = who.failure
+	event.result = who.result
+	event.mission = if self._deps.mission then self._deps.mission() else nil
 	local ok, err = pcall(self._deps.emit, who.id, event)
 	if not ok then
 		self._deps.log(`event delivery failed for {who.id}: {err}`)
@@ -249,29 +257,44 @@ local function releaseBody(self: PossessionService, body: Body)
 	end
 end
 
+local function isFinished(who: Consciousness): boolean
+	return who.phase == "Failed" or who.phase == "Completed"
+end
+
 -- Ends the run for one consciousness, once. It controls nothing afterwards, and only a
--- new session gives it a body again.
-local function failRun(self: PossessionService, who: Consciousness, cause: string)
-	if who.phase == "Failed" then
+-- new session gives it a body again. A living host is left standing under AI.
+local function finishRun(
+	self: PossessionService,
+	who: Consciousness,
+	phase: "Failed" | "Completed",
+	cause: string
+)
+	if isFinished(who) then
 		return
 	end
 	clearPending(self, who)
-	who.phase = "Failed"
+	local summary = self._deps.stats:settle(who.id)
+	who.phase = phase
 	who.emergency = nil
 	who.recovery = nil
+	who.result = {
+		cause = cause,
+		survivedSeconds = summary.survivedSeconds,
+		possessions = summary.possessions,
+		rescues = summary.rescues,
+		infectedDefeated = summary.infectedDefeated,
+		survivors = summary.survivors,
+	}
 	local body = self._deps.registry:bodyOf(who.id)
 	releaseCharacter(self, who)
 	if body and self._deps.registry:releasePlayer(body.id) then
 		releaseBody(self, body)
 	end
-	local summary = self._deps.stats:settle(who.id)
-	who.failure = {
-		cause = cause,
-		survivedSeconds = summary.survivedSeconds,
-		possessions = summary.possessions,
-		infectedDefeated = summary.infectedDefeated,
-	}
-	emit(self, who, { type = "RunFailed", code = cause })
+	emit(self, who, { type = if phase == "Failed" then "RunFailed" else "RunCompleted", code = cause })
+end
+
+local function failRun(self: PossessionService, who: Consciousness, cause: string)
+	finishRun(self, who, "Failed", cause)
 end
 
 -- Opens the rescue window for a host that just died. The caller guarantees one call per
@@ -446,6 +469,57 @@ function PossessionService.fail(self: PossessionService, consciousnessId: string
 	end
 end
 
+export type Standing = { active: number, unresolved: number, loading: number, failed: number }
+
+-- How the players are doing, for the mission. Someone whose host is dead in the engine but
+-- not yet reported dead counts as unresolved, so the order of two signals cannot matter.
+function PossessionService.standing(self: PossessionService): Standing
+	local standing: Standing = { active = 0, unresolved = 0, loading = 0, failed = 0 }
+	for _, who in self._consciousnesses do
+		if who.phase == "Failed" then
+			standing.failed += 1
+		elseif who.phase == "Disembodied" then
+			standing.loading += 1
+		elseif who.phase == "Active" then
+			local body = self._deps.registry:bodyOf(who.id)
+			if body and body.state.health > 0 and self._deps.engine.isReady(body) then
+				standing.active += 1
+			else
+				standing.unresolved += 1
+			end
+		elseif who.phase ~= "Completed" then
+			standing.unresolved += 1
+		end
+	end
+	return standing
+end
+
+-- Completes the run for everyone who has not failed. Nobody can be in a rescue then: the
+-- mission waits for `unresolved` to reach zero.
+function PossessionService.completeAll(self: PossessionService, cause: string)
+	if self._closed then
+		return
+	end
+	for _, who in table.clone(self._consciousnesses) do
+		if who.phase == "Active" or who.phase == "Disembodied" then
+			finishRun(self, who, "Completed", cause)
+		end
+	end
+end
+
+-- Sends everyone an event that changes nothing here.
+function PossessionService.broadcast(self: PossessionService, eventType: string)
+	for _, who in self._consciousnesses do
+		send(self, who, { type = eventType })
+	end
+end
+
+-- Whether this player's client has shown it can see and control its host in this session.
+function PossessionService.isReady(self: PossessionService, consciousnessId: string): boolean
+	local who = self._consciousnesses[consciousnessId]
+	return who ~= nil and who.ready
+end
+
 -- Ends emergencies whose deadline has passed. Call several times a second.
 function PossessionService.update(self: PossessionService)
 	if self._closed then
@@ -555,8 +629,8 @@ local function validate(self: PossessionService, who: Consciousness, source: Bod
 	local deps = self._deps
 	if who.phase == "Emergency" then
 		return "EmergencyActive"
-	elseif who.phase == "Failed" then
-		return "RunFailed"
+	elseif isFinished(who) then
+		return "RunOver"
 	elseif who.phase ~= "Active" then
 		return "NotEmbodied"
 	elseif not source or deps.registry:bodyOf(who.id) ~= source then
@@ -567,6 +641,8 @@ local function validate(self: PossessionService, who: Consciousness, source: Bod
 		return "OnCooldown"
 	elseif target == source then
 		return "TargetIsSource"
+	elseif deps.isPlausible and not deps.isPlausible(source) then
+		return "PositionUnverified"
 	end
 	local living = source
 	return validateTarget(
@@ -596,8 +672,8 @@ local function validateEmergency(
 ): string?
 	local deps = self._deps
 	local emergency = who.emergency
-	if who.phase == "Failed" then
-		return "RunFailed"
+	if isFinished(who) then
+		return "RunOver"
 	elseif who.phase ~= "Emergency" or not emergency or emergency.id ~= emergencyId then
 		return "NoEmergency"
 	elseif deps.now() > emergency.endsAt then
@@ -820,7 +896,7 @@ local function commitEmergency(self: PossessionService, who: Consciousness, pend
 	who.phase = "Active"
 	who.emergency = nil
 	who.cooldownEndsAt = deps.now() + deps.settings.cooldown
-	deps.stats:possessed(who.id)
+	deps.stats:possessed(who.id, true)
 	emit(self, who, {
 		type = "TransferCommitted",
 		requestId = pending.requestId,
@@ -883,7 +959,7 @@ function PossessionService.commit(self: PossessionService, transferId: string): 
 
 	who.phase = "Active"
 	who.cooldownEndsAt = deps.now() + deps.settings.cooldown
-	deps.stats:possessed(who.id)
+	deps.stats:possessed(who.id, false)
 	deps.handoff:grant(source.id)
 	emit(self, who, {
 		type = "TransferCommitted",
@@ -903,7 +979,8 @@ function PossessionService.request(self: PossessionService, consciousnessId: str
 	return self:commit(result.transferId :: string)
 end
 
--- Read-only client queries: state sync, or which hosts may be possessed right now.
+-- Read-only client queries: state sync, which hosts may be possessed right now, or the
+-- report that this client sees and controls its host.
 -- Invalid or excessive queries get no reply.
 function PossessionService.query(self: PossessionService, consciousnessId: string, payload: any): Result
 	local who = self._consciousnesses[consciousnessId]
@@ -919,6 +996,13 @@ function PossessionService.query(self: PossessionService, consciousnessId: strin
 
 	if payload.kind == "Sync" then
 		self:snapshot(consciousnessId, payload.queryId)
+		return { ok = true }
+	elseif payload.kind == "Ready" then
+		-- Only for this session, and only once there is a host to see.
+		if payload.sessionId ~= who.sessionId or who.phase ~= "Active" then
+			return { ok = false, code = "InvalidRequest" }
+		end
+		who.ready = true
 		return { ok = true }
 	elseif payload.kind ~= "Targets" then
 		return { ok = false, code = "InvalidRequest" }

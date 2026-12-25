@@ -2,7 +2,8 @@
 --[[
 	Walker behaviour: wander, investigate noise, pursue, and attack with a readable wind-up
 	and recovery. Damage goes through CombatService.meleeAsAI, which rechecks everything.
-	Players get no special priority.
+	Players get no special priority. An infected that finds every attack place at its target
+	taken does not queue: it moves around the target until a place is free.
 ]]
 
 local Types = require("./Types")
@@ -133,9 +134,13 @@ function WalkerBrain.think(context: Context, agent: Agent)
 		if targetId ~= agent.targetId then
 			agent.targetId = targetId
 			agent.lastSeen = { position = position, at = context.now }
+			agent.circleUntil = 0
 		end
 		if visible then
 			agent.lastSeen = { position = position, at = context.now }
+		end
+		if context.now < agent.circleUntil then
+			return
 		end
 		context.enter(agent, "Chase")
 		context.go(agent, position, settings.chaseSpeed)
@@ -155,6 +160,28 @@ function WalkerBrain.think(context: Context, agent: Agent)
 	elseif agent.state ~= "Investigate" or not agent.nav.goal or Vec.distance(me, agent.nav.goal) <= 4 then
 		wander(context, agent)
 	end
+end
+
+-- Heads for another side of the target. False if both ways are blocked.
+local function circle(context: Context, agent: Agent, me: Vec.Vec, at: Vec.Vec): boolean
+	local settings = context.settings.walker
+	local angle = math.atan2(me.z - at.z, me.x - at.x)
+	agent.circleUntil = context.now + settings.circleSeconds * (1 + context.random() * 0.5)
+	for _ = 1, 2 do
+		local turned = angle + agent.circleSide * (1.1 + context.random() * 0.5)
+		local point = Vec.new(
+			at.x + math.cos(turned) * settings.circleRadius,
+			me.y,
+			at.z + math.sin(turned) * settings.circleRadius
+		)
+		if context.clearPath(agent.body, point) then
+			context.enter(agent, "Circle")
+			context.go(agent, point, settings.circleSpeed)
+			return true
+		end
+		agent.circleSide = -agent.circleSide
+	end
+	return false
 end
 
 function WalkerBrain.act(context: Context, agent: Agent)
@@ -204,8 +231,25 @@ function WalkerBrain.act(context: Context, agent: Agent)
 		end
 		return
 	end
+	local distance = Vec.distance(me, at)
+	if not context.hasFreePlace(target.id) then
+		if context.now < agent.circleUntil then
+			return
+		elseif
+			distance <= math.max(settings.circleRadius + 1, attack.range)
+			and context.now >= agent.nextReachAt
+			and circle(context, agent, me, at)
+		then
+			return
+		end
+	elseif agent.state == "Circle" then
+		-- A place is free: the first one there gets it.
+		agent.circleUntil = 0
+		context.enter(agent, "Chase")
+		context.go(agent, at, settings.chaseSpeed)
+	end
 	-- A target behind glass or on another floor is still chased, just not hit.
-	if Vec.distance(me, at) <= attack.range * 0.8 and context.now >= agent.nextReachAt then
+	if distance <= attack.range * 0.8 and context.now >= agent.nextReachAt then
 		if not context.lineOfSight(agent.body, target) or not context.reach(agent.body, target) then
 			agent.nextReachAt = context.now + REACH_INTERVAL
 			return

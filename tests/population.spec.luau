@@ -29,6 +29,7 @@ local function world(count: number, gap: number, maxRigs: number): any
 		nextBody = 0,
 		focus = { { x = 0, y = 3, z = 0 } },
 		visible = {}, -- record id -> true
+		occupied = {}, -- record id -> somebody stands on its place
 		busy = {}, -- body id -> true
 		pending = {}, -- rigs being made, when w.slow
 		released = {},
@@ -82,6 +83,10 @@ local function world(count: number, gap: number, maxRigs: number): any
 		isVisible = function(point)
 			local record = byPosition(point)
 			return record ~= nil and w.visible[record.id] == true
+		end,
+		isClear = function(point)
+			local record = byPosition(point)
+			return not (record and w.occupied[record.id])
 		end,
 		isBusy = function(bodyId)
 			return w.busy[bodyId] == true
@@ -300,6 +305,9 @@ test("damage credit moves with an infected", function()
 		},
 	}
 	local stats = RunStats.new({
+		survivors = function()
+			return 0
+		end,
 		registry = {
 			get = function(_, id)
 				return bodies[id]
@@ -330,6 +338,20 @@ test("limited places go to the nearest, with a margin", function()
 	chosen = Tiers.choose({ entry("a", 1, false), entry("b", 20, true) }, 1, 15)
 	expect(chosen.a and not chosen.b, "nineteen studs nearer is")
 	equal(next(Tiers.choose({}, 5, 1)), nil, "nobody to choose")
+end)
+
+test("nobody appears on top of somebody, and those on their way go first", function()
+	local w = world(3, 40, 1)
+	w.occupied["S:Z1"] = true
+	w.run(1)
+	equal(w.record(1).tier, "Dormant", "its place is taken")
+	equal(w.record(2).tier, "Active", "the next one is used")
+
+	w = world(2, 40, 1)
+	w.record(2).position = { x = 60, y = 3, z = 0 }
+	w.record(2).approaching = true -- 20 studs farther, but walking to the fight
+	w.run(1)
+	equal(w.record(2).tier, "Active", "the approaching one gets the rig")
 end)
 
 print(`population.spec: {tests} simulated tests, {checks} checks passed`)
