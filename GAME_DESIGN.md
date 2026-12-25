@@ -1,0 +1,17 @@
+# LAST HOST — Current gameplay decision register
+Authoritative complete specification: `LAST_HOST_Master_Handoff.md` v1.2, §§02–11. This register does not replace its detailed tables.
+
+## Confirmed requirements
+- Outbreak is single-player third-person zombie possession roguelite at launch; Last Stand co-op is a conditional later expansion, not launch scope.
+- Control consciousness, transfer into existing human bodies; keep body identity/state, return former host to AI, no cloning/refilling. AI survivors primarily distract and provide hosts; reduced damage in both directions, no passive army or idle research.
+- Generate modular city once per session; same geography through all objectives/waves/bosses/relocation/streaming. Actual connectivity required; repair or reject obstructed routes. Persistent deaths, damage, loot and destroyed sites as applicable.
+- Mutation research needs multiple samples. Long-term research with per-run synchronization reset is the recommended design retained from master, not a newly finalized tuning decision. No starting mutant power or paid bypass.
+- Future Last Stand: relocate after bosses within same city, simultaneous defense sites, meaningful persistent consequences when shelter destroyed (unrescued inhabitants infected), solo secondary optional/less pressure. No early co-op/matchmaking implementation.
+- Polished non-photorealistic urban visual direction inspired by supplied video; standard R15 regular infected with varied skin/clothing, no custom zombie meshes; maintain compatible human rigs. Visual quality reviewed alongside gameplay.
+- Cloud implementation allowed through P2, task approval still required; no P3 until Studio test/fix/approval. No publishing/spending/live changes without authorization.
+
+## Proposed and pending
+See master for all values: 100 stud range, 6 s cooldown, 3 s emergency window, 15% AI outgoing/20% AI incoming damage, six human classes, four infected + boss, Runner/Brute compatibility, permanent research and session reset sync/energy, sample thresholds/RP, mission templates, difficulty/economy/failure values, eight draft SKUs, wave cadence/extraction/shelter penalty. Treat all as provisional; do not silently finalize or discard. See art specs for proposed palette, map dimensions, fictional urban setting, R15 variant colors and optional animations. P2 proposed fixed ~160×160 slice, police frontage, enterable convenience store, street/alley, 3 representative weapons, Walker-first and 5-minute encounter. Do not implement full infection/mutation/progression before scheduled phases. Preserve neutral fixture for diagnosis.
+
+## Prototype success
+Player can recognize opportunity, switch into another existing body, shoot, use distraction, survive or fail and restart without state/camera/ownership errors. NPCs do not clear the encounter for passive player. Visuals are coherent and readable, no generic gray-box-only presentation at final P2 review. Engine and mobile limitations explicitly reported. Studio approval needed before full city investment.

@@ -1,0 +1,10 @@
+# Development agent operating rules (legacy filename)
+Current agent: Claude Code Cloud. `CLAUDE.md` is concise persistent instruction file. The original v1.0 Codex prompt structure is retained, not the old Studio-every-task workflow.
+
+**Task prompt:** TASK / OBJECTIVE / BASELINE / IMPLEMENTATION / CONSTRAINTS / VERIFICATION / DELIVERABLES / STOP. Reference documents, do not paste entire master repeatedly. Combine coherent implementation, targeted checks, small fixes, update docs and candidate commit in one prompt. Do not split just to meet estimates; do not use multiple agents for routine tasks. Read current task-related code only; avoid repeated full-repository scans. Stop if essential authorization missing or a serious blocker makes safe work impossible.
+
+**Model guidance:** use available Sonnet moderate effort for routine changes, high for complex AI/visual/integration, Opus high for ownership/atomic transfer/emergency or difficult debug/review. Model choice is user-controlled and current options/usage vary; no specific version or token savings guaranteed. Use fresh bounded context if necessary, carry current state via handoff rather than huge transcript. Keep output concise.
+
+**Candidate discipline:** preserve Git history, record base and candidate commit, no destructive edits or unrelated projects, no merges/force pushes/publishing without authorization. Cloud tool restrictions respected. No live IDs, purchases, production DataStore, unknown plugins or unauthorized asset imports. Record build reproducibility and actual outputs. Never fabricate tests, IDs, paths, hashes or visual screenshots.
+
+**Review summary:** candidate/branch/commit/build; concise changed-file summary; actual commands/check outcomes; blocked or pending Studio/physical checks; remaining issues/assumptions; next proposed task. Update index/handoff/changelog/pending tests/relevant spec. Provisional source acceptance is not engine-tested acceptance. Stop after each package. No P3 until P2 Studio gameplay and visual gate.

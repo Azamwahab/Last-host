@@ -1,0 +1,35 @@
+# LAST HOST — Claude Code Cloud development roadmap
+v1.2. P0–P2 implementation on cloud; no automatic approval. Ten combined packages are a planning structure, not a guaranteed number of prompts, elapsed hours or tokens. Combine adjacent tasks only if explicitly approved together and coherent, with checkpoints. Original v1.0 Codex estimates remain historical in master §§14–16.
+
+| Task | Scope | Suggested model / effort | Dependency / acceptance |
+|---|---|---|---|
+| P0-FOUNDATION-01 | Git/Rojo, minimal config/structure, neutral fixture, docs, build checks | Sonnet / medium | Active; recoverable source, available checks, Studio pending |
+| P1-HOST-01 | Identity, per-body state, registration and ownership contracts | Opus / high | P0 accepted; pure state invariants |
+| P1-POSSESSION-01 | Eligibility, range/LOS, atomic transfer, cooldown, stale callbacks/rollback | Opus / high | Host baseline accepted; rejection/ownership logic |
+| P1-CONTROL-01 | Camera/input/target highlight, mobile selection, R15 controller switching | Sonnet / high | Transfer contract accepted; runtime pending |
+| P2-COMBAT-01 | Three representative weapons, server ammo/hit/damage, minimal feedback | Sonnet / medium/high | P1 provisional source accepted; no known critical ownership issue |
+| P2-AI-01 | Walker/human AI, distract/retarget, reduced damage, no passive RP | Sonnet / high | Combat accepted; budgeted simulation, state restoration |
+| P2-SURVIVAL-01 | Health/ammo, emergency possession, death/failure and reset rules | Opus / high | Core contracts accepted; bounded emergency logic |
+| P2-VISUAL-01 | Fixed urban slice, reusable modules, R15 skin/outfit variations, basic lighting/audio/animations | Sonnet / high | Approved art refs and assets/fallbacks; no custom zombie meshes |
+| P2-PROTOTYPE-01 | Five-minute repeatable encounter, integration and cleanup | Sonnet / high | Prior P2 packages accepted; consolidated candidate |
+| P2-REVIEW-01 | Focused ownership/security/integration review, build, test checklist | Opus / high | Candidate ready for Studio; no fabricated play results |
+
+Potential combination: HOST+POSSESSION if approved as one package and clear checkpoints; VISUAL+PROTOTYPE if asset availability and geometry scope permit. Do not combine unrelated risky work merely to reduce prompt count. Use Sonnet default where adequate; Opus for hard architecture and critical fixes. Current available model/effort names depend on account; no fixed version or quota assumption. Additional fixes are normal. No elapsed-time estimate until actual usage measured.
+
+## Status / gates
+All tasks not started; only foundation active. Each package: implemented → static/build checked where possible → STUDIO-PENDING → provisional creator source acceptance. If critical known source issue, fix before dependents. After P2, run deferred Studio checks in dependency order P0 smoke → P1 ownership/camera → P2 combat/AI/visuals → mobile/cleanup; fix blockers, verify changed behavior, creator approves gameplay AND visuals. Actual device performance can remain explicit pending only if creator approves a prototype-specific exception; P9 release gate still requires device evidence. Do not unlock P3 with a build alone.
+
+## Later phases (locked)
+| Phase | Scope |
+|---|---|
+| P3 | Seeded generator, graph/physical navigation, fallback, diagnostics |
+| P4 | Reusable city module library, licensed assets, detailed environments |
+| P5 | Full run/missions, infection, mutant sync/energy, boss and expanded content |
+| P6 | Lab, permanent research, samples, profile saving |
+| P7 | UI/game feel, tutorial, accessibility, mobile refinement |
+| P8 | Economy and eight draft guaranteed SKUs; policy/receipt verification |
+| P9 | Optimization, representative seeds, private testing, physical device |
+| P10 | Release preparation, soft launch, analytics, explicit publication approval |
+| M1–M7 | Conditional Last Stand only after launch demand/stability/budget approval; full details master §16 |
+
+Skill routing: see `SKILLS_GUIDE.md`; optional setup is documentation-only and does not count as a gameplay phase.
